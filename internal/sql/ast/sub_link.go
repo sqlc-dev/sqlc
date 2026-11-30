@@ -43,6 +43,8 @@ func (n *SubLink) Format(buf *TrackedBuffer, d format.Dialect) {
 	switch n.SubLinkType {
 	case EXISTS_SUBLINK:
 		buf.WriteString("EXISTS (")
+	case ARRAY_SUBLINK:
+		buf.WriteString("ARRAY (")
 	case ANY_SUBLINK:
 		if hasTestExpr {
 			buf.WriteString(" IN (")
