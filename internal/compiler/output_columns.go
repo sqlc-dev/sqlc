@@ -354,6 +354,24 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 					first.Name = *res.Name
 				}
 				cols = append(cols, first)
+			case ast.ARRAY_SUBLINK:
+				arrName := "array"
+				if res.Name != nil {
+					arrName = *res.Name
+				}
+				subcols, err := c.outputColumns(qc, n.Subselect)
+				if err != nil {
+					return nil, err
+				}
+				if len(subcols) != 1 {
+					cols = append(cols, &Column{Name: arrName, DataType: "any"})
+					break
+				}
+				col := *subcols[0] // copy, don't mutate the subquery's column.
+				col.Name = arrName
+				col.IsArray = true
+				col.ArrayDims++
+				cols = append(cols, &col)
 			default:
 				cols = append(cols, &Column{Name: name, DataType: "any", NotNull: false})
 			}
