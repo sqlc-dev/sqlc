@@ -81,11 +81,11 @@ func installMSSQL() error {
 		return err
 	}
 
-	if err := run("sudo", "apt-get", "update"); err != nil {
+	if err := aptGet("update"); err != nil {
 		return fmt.Errorf("apt-get update: %w", err)
 	}
 	log.Println("installing mssql-server")
-	if err := run("sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "mssql-server"); err != nil {
+	if err := aptGet("install", "-y", "mssql-server"); err != nil {
 		return fmt.Errorf("apt-get install mssql-server: %w", err)
 	}
 
