@@ -1,6 +1,7 @@
 package migrations
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -103,5 +104,16 @@ func TestRemoveGolangMigrateRollback(t *testing.T) {
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("IsDown mismatch: %s\n %s", filename, diff)
 		}
+	}
+}
+
+func TestRemoveLongLines(t *testing.T) {
+	long := "INSERT INTO blobs VALUES ('" + strings.Repeat("x", 100_000) + "');"
+	input := "CREATE TABLE blobs (data text);\n" + long + "\nCREATE TABLE after (id int);"
+	if diff := cmp.Diff(input, RemoveRollbackStatements(input)); diff != "" {
+		t.Errorf("RemoveRollbackStatements mismatch:\n%s", diff)
+	}
+	if diff := cmp.Diff(input, RemovePsqlMetaCommands(input)); diff != "" {
+		t.Errorf("RemovePsqlMetaCommands mismatch:\n%s", diff)
 	}
 }
