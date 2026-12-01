@@ -448,13 +448,13 @@ func isTableRequired(n ast.Node, col *Column, prior int) int {
 		}
 		switch n.Jointype {
 		case ast.JoinTypeLeft:
-			return helper(tableRequired, tableOptional)
+			return helper(prior, tableOptional)
 		case ast.JoinTypeRight:
-			return helper(tableOptional, tableRequired)
+			return helper(tableOptional, prior)
 		case ast.JoinTypeFull:
 			return helper(tableOptional, tableOptional)
 		case ast.JoinTypeInner, ast.JoinTypeCross, ast.JoinTypeComma:
-			return helper(tableRequired, tableRequired)
+			return helper(prior, prior)
 		}
 	case *ast.List:
 		for _, item := range n.Items {
