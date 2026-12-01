@@ -894,6 +894,13 @@ func (a *analyzer) typeFuncCall(f *ast.FuncCall) (exprType, error) {
 		// rather than failing the query.
 		return exprType{nullable: true}, nil
 	}
+	// DuckDB seeds only unnest(anyarray). unnest(list, recursive := true)
+	// and unnest(list, max_depth := n) change the result shape, so a call
+	// with any other number of arguments stays untyped, as it did when
+	// unnest was not seeded at all.
+	if name == "unnest" && len(args) != 1 && a.seededDuckDB() {
+		return exprType{nullable: true}, nil
+	}
 	p := a.pickOverload(overloads, argOIDs)
 	// An argument that is a bare placeholder takes the parameter's type,
 	// unless the parameter is polymorphic, when it takes what the other
@@ -927,6 +934,12 @@ func (a *analyzer) typeFuncCall(f *ast.FuncCall) (exprType, error) {
 		ret.nullable = true
 	}
 	return ret, nil
+}
+
+// seededDuckDB reports whether the catalog was seeded as DuckDB.
+func (a *analyzer) seededDuckDB() bool {
+	oid, err := a.cat.DialectOID("duckdb")
+	return err == nil && oid != 0 && oid == a.cat.SeededDialectOID()
 }
 
 // returnTemplate fills a seed's return template — Decimal(18, $2) — from
