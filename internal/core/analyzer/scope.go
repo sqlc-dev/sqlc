@@ -52,10 +52,29 @@ func (a *analyzer) appendFromItem(sc *scope, item ast.Node) error {
 		sc.rels = append(sc.rels, rel)
 		return nil
 	case *ast.JoinExpr:
+		start := len(sc.rels)
 		if err := a.appendFromItem(sc, v.Larg); err != nil {
 			return err
 		}
-		return a.appendFromItem(sc, v.Rarg)
+		mid := len(sc.rels)
+		if err := a.appendFromItem(sc, v.Rarg); err != nil {
+			return err
+		}
+		// An outer join fills the unmatched side with NULLs, so that side's
+		// columns can be NULL whatever the table says, unless the dialect
+		// fills it with defaults instead.
+		if a.cat.OuterJoinFillsDefaults() {
+			return nil
+		}
+		switch v.Jointype {
+		case ast.JoinTypeLeft:
+			markNullable(sc.rels[mid:])
+		case ast.JoinTypeRight:
+			markNullable(sc.rels[start:mid])
+		case ast.JoinTypeFull:
+			markNullable(sc.rels[start:])
+		}
+		return nil
 	case *ast.RangeFunction:
 		rel, err := a.bindRangeFunction(v)
 		if err != nil {
@@ -80,6 +99,19 @@ func (a *analyzer) appendFromItem(sc *scope, item ast.Node) error {
 		return nil
 	default:
 		return fmt.Errorf("scope: unsupported FROM item %T", item)
+	}
+}
+
+// markNullable makes every column of rels nullable. The column lists are the
+// catalog's own, so they are copied rather than changed in place.
+func markNullable(rels []scopeRel) {
+	for i := range rels {
+		cols := make([]core.ClassColumn, len(rels[i].cols))
+		for j, c := range rels[i].cols {
+			c.NotNull = false
+			cols[j] = c
+		}
+		rels[i].cols = cols
 	}
 }
 
