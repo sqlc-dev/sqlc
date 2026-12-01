@@ -84,6 +84,11 @@ type Settings struct {
 	// ClickHouse names the second id of a join e.id.
 	QualifyDuplicateColumns bool `json:"qualify_duplicate_columns,omitempty"`
 
+	// OuterJoinDefaults keeps the columns of an outer join's unmatched side
+	// as the table declares them, for a dialect that fills that side with
+	// each column's default rather than NULL, as ClickHouse does.
+	OuterJoinDefaults bool `json:"outer_join_defaults,omitempty"`
+
 	// Comparison operators are registered as (T, T) -> Bool for every type in
 	// ComparisonCategories.
 	Comparison           []string `json:"comparison,omitempty"`
@@ -657,6 +662,11 @@ func (b *builder) consts() error {
 	}
 	if b.settings.QualifyDuplicateColumns {
 		if err := b.cat.SetDialectFlag(b.dialectOID, core.FlagQualifyDuplicateColumns, "true"); err != nil {
+			return err
+		}
+	}
+	if b.settings.OuterJoinDefaults {
+		if err := b.cat.SetDialectFlag(b.dialectOID, core.FlagOuterJoinDefaults, "true"); err != nil {
 			return err
 		}
 	}

@@ -1,0 +1,134 @@
+[
+  {
+    "name": "InnerJoin",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "id",
+        "type": {
+          "name": "bigint"
+        },
+        "table": "players"
+      },
+      {
+        "name": "status",
+        "type": {
+          "name": "varchar"
+        },
+        "table": "statuses"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "LeftJoin",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "id",
+        "type": {
+          "name": "bigint"
+        },
+        "table": "players"
+      },
+      {
+        "name": "name",
+        "type": {
+          "name": "varchar"
+        },
+        "table": "players"
+      },
+      {
+        "name": "status",
+        "type": {
+          "name": "varchar",
+          "nullable": true
+        },
+        "table": "statuses"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "RightJoin",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "name",
+        "type": {
+          "name": "varchar",
+          "nullable": true
+        },
+        "table": "players"
+      },
+      {
+        "name": "status",
+        "type": {
+          "name": "varchar"
+        },
+        "table": "statuses"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "FullJoin",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "name",
+        "type": {
+          "name": "varchar",
+          "nullable": true
+        },
+        "table": "players"
+      },
+      {
+        "name": "status",
+        "type": {
+          "name": "varchar",
+          "nullable": true
+        },
+        "table": "statuses"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "LeftJoinStar",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "id",
+        "type": {
+          "name": "bigint"
+        },
+        "table": "players"
+      },
+      {
+        "name": "name",
+        "type": {
+          "name": "varchar"
+        },
+        "table": "players"
+      },
+      {
+        "name": "player_id",
+        "type": {
+          "name": "bigint",
+          "nullable": true
+        },
+        "table": "statuses"
+      },
+      {
+        "name": "status",
+        "type": {
+          "name": "varchar",
+          "nullable": true
+        },
+        "table": "statuses"
+      }
+    ],
+    "params": []
+  }
+]

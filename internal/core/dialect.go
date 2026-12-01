@@ -77,6 +77,11 @@ const FlagPropagateNullable = "functions.propagate_nullable"
 // e.id.
 const FlagQualifyDuplicateColumns = "columns.qualify_duplicates"
 
+// FlagOuterJoinDefaults is set for a dialect whose outer join fills the
+// unmatched side with each column's default rather than NULL, as ClickHouse
+// does unless join_use_nulls is on.
+const FlagOuterJoinDefaults = "joins.outer_defaults"
+
 // FlagDefaultSchema holds the schema the dialect puts an unqualified object
 // in, when that is not the catalog's own default: a type in it is reported
 // without its schema.
@@ -193,6 +198,16 @@ func (c *Catalog) QualifiesDuplicateColumns() bool {
 		return false
 	}
 	v, _ := c.DialectFlag(c.dialectOID, FlagQualifyDuplicateColumns)
+	return v == "true"
+}
+
+// OuterJoinFillsDefaults reports whether an outer join fills the unmatched
+// side with each column's default rather than NULL.
+func (c *Catalog) OuterJoinFillsDefaults() bool {
+	if c.dialectOID == 0 {
+		return false
+	}
+	v, _ := c.DialectFlag(c.dialectOID, FlagOuterJoinDefaults)
 	return v == "true"
 }
 
