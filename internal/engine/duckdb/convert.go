@@ -1055,8 +1055,23 @@ func (c *cc) convertCreateTableInfo(info *dw.CreateTableInfo) ast.Node {
 		}
 	}
 
+	declaresRowid := false
 	for i := range info.Columns {
-		stmt.Cols = append(stmt.Cols, c.convertColumnDef(&info.Columns[i], primaryKey))
+		col := c.convertColumnDef(&info.Columns[i], primaryKey)
+		declaresRowid = declaresRowid || strings.EqualFold(col.Colname, "rowid")
+		stmt.Cols = append(stmt.Cols, col)
+	}
+
+	// A base table also offers a hidden rowid, a BIGINT that DuckDB reports
+	// as nullable, unless the table declares a column of that name itself.
+	// Hidden keeps it out of star expansions and the table's model, as for
+	// the hidden columns of a SQLite fts5 table.
+	if !declaresRowid {
+		stmt.Cols = append(stmt.Cols, &ast.ColumnDef{
+			Colname:  "rowid",
+			IsHidden: true,
+			TypeName: &ast.TypeName{Name: "bigint"},
+		})
 	}
 	return stmt
 }
