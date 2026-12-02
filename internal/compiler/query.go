@@ -68,4 +68,9 @@ type Parameter struct {
 	// {name:Type}, by which the query binds the parameter. It is empty for
 	// a positional placeholder.
 	Name string
+	// InferredName names the parameter in generated code when its column
+	// has no name, as "limit" and "offset" do under the analysis core. It
+	// is kept off the column so that `sqlc analyze` still prints the name
+	// the analysis reports, which for these placeholders is none.
+	InferredName string
 }
