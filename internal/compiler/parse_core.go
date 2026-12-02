@@ -68,8 +68,14 @@ func (c *Compiler) parseQueryCore(raw *ast.RawStmt, src string, pre *preprocess.
 		if err != nil {
 			return nil, err
 		}
+		limits := limitParamNames(raw)
 		for _, p := range res.Parameters {
-			params = append(params, Parameter{Number: p.Number, Column: coreParamColumn(p, namedParams), Name: placeholders[p.Number]})
+			params = append(params, Parameter{
+				Number:       p.Number,
+				Column:       coreParamColumn(p, namedParams),
+				Name:         placeholders[p.Number],
+				InferredName: limits[p.Number],
+			})
 		}
 		expanded, err = source.Mutate(rawSQL, c.expandCore(raw, res.Stars))
 		if err != nil {
@@ -174,6 +180,35 @@ func placeholderNames(root ast.Node) (map[int]string, error) {
 		}
 	}
 	return names, nil
+}
+
+// limitParamNames maps the number of each placeholder that is a whole LIMIT
+// or OFFSET to "limit" or "offset", the names the legacy compiler gives them.
+// The database reports no name for these placeholders, so the analysis core
+// leaves them unnamed and they only name the parameter in generated code
+// (see Parameter.InferredName). SQLite's LIMIT x, y arrives as
+// LIMIT y OFFSET x, so the comma form is named by the clause each
+// placeholder ends up in, not by its position.
+func limitParamNames(root ast.Node) map[int]string {
+	names := map[int]string{}
+	add := func(n ast.Node, name string) {
+		if ref, ok := n.(*ast.ParamRef); ok {
+			names[ref.Number] = name
+		}
+	}
+	astutils.Apply(root, func(c *astutils.Cursor) bool {
+		switch n := c.Node().(type) {
+		case *ast.SelectStmt:
+			add(n.LimitCount, "limit")
+			add(n.LimitOffset, "offset")
+		case *ast.UpdateStmt:
+			add(n.LimitCount, "limit")
+		case *ast.DeleteStmt:
+			add(n.LimitCount, "limit")
+		}
+		return true
+	}, nil)
+	return names
 }
 
 func coreParamColumn(p core.Parameter, params *named.ParamSet) *Column {
