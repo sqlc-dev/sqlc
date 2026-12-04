@@ -228,6 +228,21 @@ func (c *Compiler) outputTargetColumns(qc *QueryCatalog, targets *ast.List, tabl
 			if res.Name != nil {
 				name = *res.Name
 			}
+			// NULLIF(a, b) parses as an A_Expr whose operator is "=" in
+			// PostgreSQL (pg_query), not as a FuncCall, so taking the
+			// comparison branch would give it a non-null boolean type. It
+			// evaluates to a's type and is NULL when the two arguments are
+			// equal. MySQL and SQLite parse NULLIF as *ast.FuncCall instead;
+			// ClickHouse, GoogleSQL, MSSQL, and DuckDB always use
+			// internal/core/analyzer rather than this path.
+			if n.Kind == ast.A_Expr_Kind_NULLIF {
+				col, err := nullIfColumn(qc, res, n, tables, rtables)
+				if err != nil {
+					return nil, err
+				}
+				cols = append(cols, col)
+				continue
+			}
 			switch op := astutils.Join(n.Name, ""); {
 			case lang.IsComparisonOperator(op):
 				// TODO: Generate a name for these operations
@@ -751,6 +766,62 @@ func applyAliasColnames(cols []*Column, colnames *ast.List) {
 			cols[i].Name = s.Str
 		}
 	}
+}
+
+// nullIfColumn computes the output column for NULLIF(a, b): the type of a,
+// which is always nullable because NULLIF yields NULL when its arguments are
+// equal.
+func nullIfColumn(qc *QueryCatalog, res *ast.ResTarget, n *ast.A_Expr, tables, rtables []*Table) (*Column, error) {
+	name := ""
+	if res.Name != nil {
+		name = *res.Name
+	}
+	switch lexpr := n.Lexpr.(type) {
+	case *ast.ColumnRef:
+		columns, err := outputColumnRefs(res, tablesForRef(lexpr, tables, rtables), lexpr)
+		if err != nil {
+			return nil, err
+		}
+		col := columns[0]
+		col.NotNull = false
+		return col, nil
+	case *ast.TypeCast:
+		if lexpr.TypeName != nil {
+			col, err := toColumn(lexpr.TypeName)
+			if err != nil {
+				return nil, err
+			}
+			col.Name = name
+			col.NotNull = false
+			return col, nil
+		}
+	case *ast.FuncCall:
+		if fun, err := qc.catalog.ResolveFuncCall(lexpr); err == nil && fun.ReturnType != nil {
+			return &Column{
+				Name:       name,
+				DataType:   dataType(fun.ReturnType),
+				IsFuncCall: true,
+			}, nil
+		}
+	case *ast.A_Expr:
+		if lang.IsMathematicalOperator(astutils.Join(lexpr.Name, "")) {
+			return &Column{Name: name, DataType: "int"}, nil
+		}
+	case *ast.A_Const:
+		switch lexpr.Val.(type) {
+		case *ast.String:
+			return &Column{Name: name, DataType: "text"}, nil
+		case *ast.Integer:
+			return &Column{Name: name, DataType: "int"}, nil
+		case *ast.Float:
+			return &Column{Name: name, DataType: "float"}, nil
+		case *ast.Boolean:
+			return &Column{Name: name, DataType: "bool"}, nil
+		}
+	}
+	// The first argument is something whose type this path cannot infer, so
+	// the column stays untyped rather than claiming to be a boolean.
+	return &Column{Name: name, DataType: "any", NotNull: false}, nil
 }
 
 func outputColumnRefs(res *ast.ResTarget, tables []*Table, node *ast.ColumnRef) ([]*Column, error) {
