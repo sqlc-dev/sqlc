@@ -122,6 +122,9 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 		if isUnion {
 			return c.outputColumns(qc, n.Larg)
 		}
+		if len(targets.Items) == 0 && n.ValuesLists != nil && len(n.ValuesLists.Items) > 0 {
+			return c.valuesColumns(qc, n.ValuesLists)
+		}
 	case *ast.UpdateStmt:
 		targets = n.ReturningList
 	}
@@ -419,6 +422,46 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 	return cols, nil
 }
 
+func (c *Compiler) valuesColumns(qc *QueryCatalog, valuesLists *ast.List) ([]*Column, error) {
+	var cols []*Column
+	for _, item := range valuesLists.Items {
+		row, ok := item.(*ast.List)
+		if !ok {
+			continue
+		}
+		targets := make([]ast.Node, 0, len(row.Items))
+		for i, expr := range row.Items {
+			name := fmt.Sprintf("column%d", i+1)
+			targets = append(targets, &ast.ResTarget{
+				Name: &name,
+				Val:  expr,
+			})
+		}
+		rowCols, err := c.outputColumns(qc, &ast.SelectStmt{
+			TargetList: &ast.List{Items: targets},
+			FromClause: &ast.List{},
+		})
+		if err != nil {
+			return nil, err
+		}
+		if cols == nil {
+			cols = rowCols
+			continue
+		}
+		for i := 0; i < len(cols) && i < len(rowCols); i++ {
+			if !rowCols[i].NotNull {
+				cols[i].NotNull = false
+			}
+			if cols[i].DataType == "any" && rowCols[i].DataType != "any" {
+				notNull := cols[i].NotNull
+				cols[i] = rowCols[i]
+				cols[i].NotNull = notNull
+			}
+		}
+	}
+	return cols, nil
+}
+
 const (
 	tableNotFound = iota
 	tableRequired
@@ -616,8 +659,32 @@ func (c *Compiler) sourceTables(qc *QueryCatalog, node ast.Node) ([]*Table, erro
 			}
 
 			var tableName string
+			var colNames []string
 			if n.Alias != nil {
-				tableName = *n.Alias.Aliasname
+				if n.Alias.Aliasname != nil {
+					tableName = *n.Alias.Aliasname
+				}
+				if n.Alias.Colnames != nil {
+					for _, item := range n.Alias.Colnames.Items {
+						if colName, ok := item.(*ast.String); ok {
+							colNames = append(colNames, colName.Str)
+						} else {
+							colNames = append(colNames, "")
+						}
+					}
+				}
+			}
+
+			if len(colNames) > 0 {
+				renamed := make([]*Column, len(cols))
+				for i, col := range cols {
+					colCopy := *col
+					if i < len(colNames) && colNames[i] != "" {
+						colCopy.Name = colNames[i]
+					}
+					renamed[i] = &colCopy
+				}
+				cols = renamed
 			}
 
 			tables = append(tables, &Table{
