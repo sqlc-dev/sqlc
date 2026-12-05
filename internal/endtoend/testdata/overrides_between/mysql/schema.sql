@@ -1,0 +1,5 @@
+CREATE TABLE products (
+    id INTEGER NOT NULL PRIMARY KEY,
+    code VARCHAR(255) NOT NULL,
+    name VARCHAR(255) NOT NULL
+);
