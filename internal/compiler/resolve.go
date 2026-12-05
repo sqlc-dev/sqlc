@@ -302,6 +302,7 @@ func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, 
 						Number: ref.ref.Number,
 						Column: &Column{
 							Name:         namePrefix + p.Name(),
+							OriginalName: c.Name,
 							DataType:     dataType(&c.Type),
 							NotNull:      p.NotNull(),
 							Unsigned:     c.IsUnsigned,
