@@ -1,0 +1,17 @@
+version: "2"
+sql:
+  - engine: "duckdb"
+    schema: "schema.sql"
+    queries: "query.sql"
+    gen:
+      go:
+        package: "lowercaserename"
+        out: "go"
+        sql_package: "database/sql"
+        rename:
+          db_record: "con"
+          items: "text"
+          duck_record: "duck"
+          dbs: "db"
+          an_record: "an"
+          ys: "y"
