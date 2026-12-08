@@ -1,0 +1,12 @@
+CREATE TABLE parents (
+    id INTEGER NOT NULL PRIMARY KEY,
+    name VARCHAR NOT NULL
+);
+
+CREATE TABLE details (
+    id INTEGER NOT NULL PRIMARY KEY,
+    parent_id INTEGER NOT NULL,
+    label VARCHAR NOT NULL,
+    amount INTEGER NOT NULL,
+    items STRUCT(type VARCHAR, amount INTEGER)[] NOT NULL
+);

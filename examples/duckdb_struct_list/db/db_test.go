@@ -183,4 +183,42 @@ func TestDuckDBStructList(t *testing.T) {
 	if diff := cmp.Diff(wantEntriesFallback, entries.Get()); diff != "" {
 		t.Fatalf("MapEntries mismatch (-want +got):\n%s", diff)
 	}
+
+	// Query-side nullability preserved when table-sourced columns become nullable
+	// while reusing the model's struct-list element type and preserving direct scalars.
+	if _, err := sdb.ExecContext(ctx, `
+		INSERT INTO receipts VALUES
+		(1, 't1', 'paid', 100, [{'type': 'charge', 'amount': 100}])
+	`); err != nil {
+		t.Fatal(err)
+	}
+	directReceipts, err := q.ListReceiptsDirect(ctx)
+	if err != nil {
+		t.Fatalf("ListReceiptsDirect failed: %v", err)
+	}
+	wantLines := []*ReceiptLine{{Type: strPtr("charge"), Amount: int32Ptr(100)}}
+	if len(directReceipts) != 1 ||
+		directReceipts[0].Label != "paid" ||
+		directReceipts[0].Amount != 100 ||
+		cmp.Diff(wantLines, directReceipts[0].Lines.Get()) != "" {
+		t.Fatalf("ListReceiptsDirect mismatch: got %+v (%+v)", directReceipts, directReceipts[0].Lines.Get())
+	}
+
+	joined, err := q.ListTransactionsWithReceipts(ctx)
+	if err != nil {
+		t.Fatalf("ListTransactionsWithReceipts failed: %v", err)
+	}
+	if len(joined) != 5 {
+		t.Fatalf("expected 5 joined rows, got %d", len(joined))
+	}
+	if !joined[0].Label.Valid || joined[0].Label.String != "paid" ||
+		!joined[0].Amount.Valid || joined[0].Amount.Int32 != 100 ||
+		cmp.Diff(wantLines, joined[0].Lines.Get()) != "" {
+		t.Fatalf("matched joined row 0 mismatch: %+v (%+v)", joined[0], joined[0].Lines.Get())
+	}
+	for idx := 1; idx < len(joined); idx++ {
+		if joined[idx].Label.Valid || joined[idx].Amount.Valid || joined[idx].Lines.Get() != nil {
+			t.Fatalf("unmatched joined row %d expected SQL NULL fields, got %+v (%+v)", idx, joined[idx], joined[idx].Lines.Get())
+		}
+	}
 }

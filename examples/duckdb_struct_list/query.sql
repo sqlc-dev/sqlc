@@ -15,3 +15,16 @@ SELECT [{'type': 'refund', 'amount': 10}]::STRUCT(type VARCHAR, amount INTEGER)[
 
 -- name: MapEntries :one
 SELECT map_entries(MAP {'a': 1, 'b': 2}) AS entries;
+
+-- name: ListTransactionsWithReceipts :many
+SELECT
+  t.id,
+  CASE WHEN r.id IS NOT NULL THEN r.label END AS label,
+  CASE WHEN r.id IS NOT NULL THEN r.amount END AS amount,
+  r.lines
+FROM transactions t
+LEFT JOIN receipts r ON r.tx_id = t.id
+ORDER BY t.id;
+
+-- name: ListReceiptsDirect :many
+SELECT label, amount, lines FROM receipts ORDER BY id;

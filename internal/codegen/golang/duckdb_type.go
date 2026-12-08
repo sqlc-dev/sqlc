@@ -24,6 +24,7 @@ type duckdbTableColKey struct {
 type duckdbTableColResolved struct {
 	goType   string
 	typeExpr *plugin.TypeExpr
+	notNull  bool
 }
 
 type duckdbStructScope struct {
@@ -56,6 +57,7 @@ type duckdbStructScope struct {
 // holds, which only any holds, and is bound from its text, so a JSON
 // parameter is a string.
 func duckdbType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool, scope *duckdbStructScope) string {
+	t, nullable := columnType(col)
 	if !param && scope != nil && scope.tableCols != nil && col.Table != nil {
 		schema := scope.defaultSchema
 		if col.Table.Schema != "" {
@@ -67,14 +69,45 @@ func duckdbType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.
 		}
 		key := duckdbTableColKey{schema: schema, table: col.Table.Name, column: origName}
 		if resolved, ok := scope.tableCols[key]; ok && sameDuckDBTypeExpr(col.TypeExpr, resolved.typeExpr) {
-			return resolved.goType
+			if resolved.notNull == col.NotNull || duckdbHasNestedStruct(t) {
+				return resolved.goType
+			}
 		}
 	}
-	t, nullable := columnType(col)
 	if param {
 		return duckdbGoType(options, t, nullable, duckdbParam, nil)
 	}
 	return duckdbGoType(options, t, nullable, duckdbScan, scope)
+}
+
+func duckdbHasNestedStruct(t *plugin.TypeExpr) bool {
+	if typeExprName(t) != "array" && typeExprName(t) != "list" {
+		return false
+	}
+	return duckdbTypeExprHasLabelledStruct(typeExprArg(t, 0))
+}
+
+func duckdbTypeExprHasLabelledStruct(t *plugin.TypeExpr) bool {
+	if t == nil {
+		return false
+	}
+	switch typeExprName(t) {
+	case "array", "list":
+		return duckdbTypeExprHasLabelledStruct(typeExprArg(t, 0))
+	case "struct":
+		args := t.GetArgs()
+		if len(args) == 0 {
+			return false
+		}
+		for _, arg := range args {
+			if arg.GetLabel() == "" || arg.GetType() == nil {
+				return false
+			}
+		}
+		return true
+	default:
+		return false
+	}
 }
 
 func sameDuckDBTypeExpr(a, b *plugin.TypeExpr) bool {

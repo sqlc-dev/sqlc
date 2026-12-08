@@ -7,6 +7,7 @@ package transactions
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/duckdb/duckdb-go/v2"
 )
@@ -95,6 +96,39 @@ func (q *Queries) ListEvents(ctx context.Context) ([]Event, error) {
 	return items, nil
 }
 
+const listReceiptsDirect = `-- name: ListReceiptsDirect :many
+SELECT label, amount, lines FROM receipts ORDER BY id;
+`
+
+type ListReceiptsDirectRow struct {
+	Label  string
+	Amount int32
+	Lines  duckdb.Composite[[]*ReceiptLine]
+}
+
+func (q *Queries) ListReceiptsDirect(ctx context.Context) ([]ListReceiptsDirectRow, error) {
+	rows, err := q.db.QueryContext(ctx, listReceiptsDirect)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReceiptsDirectRow
+	for rows.Next() {
+		var i ListReceiptsDirectRow
+		if err := rows.Scan(&i.Label, &i.Amount, &i.Lines); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTransactions = `-- name: ListTransactions :many
 SELECT id, items FROM transactions ORDER BY id;
 `
@@ -109,6 +143,52 @@ func (q *Queries) ListTransactions(ctx context.Context) ([]Transaction, error) {
 	for rows.Next() {
 		var i Transaction
 		if err := rows.Scan(&i.ID, &i.Items); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTransactionsWithReceipts = `-- name: ListTransactionsWithReceipts :many
+SELECT
+  t.id,
+  CASE WHEN r.id IS NOT NULL THEN r.label END AS label,
+  CASE WHEN r.id IS NOT NULL THEN r.amount END AS amount,
+  r.lines
+FROM transactions t
+LEFT JOIN receipts r ON r.tx_id = t.id
+ORDER BY t.id;
+`
+
+type ListTransactionsWithReceiptsRow struct {
+	ID     string
+	Label  sql.NullString
+	Amount sql.NullInt32
+	Lines  duckdb.Composite[[]*ReceiptLine]
+}
+
+func (q *Queries) ListTransactionsWithReceipts(ctx context.Context) ([]ListTransactionsWithReceiptsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTransactionsWithReceipts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTransactionsWithReceiptsRow
+	for rows.Next() {
+		var i ListTransactionsWithReceiptsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Label,
+			&i.Amount,
+			&i.Lines,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

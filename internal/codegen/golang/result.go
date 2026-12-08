@@ -203,6 +203,7 @@ func buildStructs(req *plugin.GenerateRequest, options *opts.Options, enums []En
 				tableCols[duckdbTableColKey{schema: schema.Name, table: table.Rel.Name, column: column.Name}] = duckdbTableColResolved{
 					goType:   typ,
 					typeExpr: column.TypeExpr,
+					notNull:  column.NotNull,
 				}
 				s.Fields = append(s.Fields, Field{
 					Name:    StructName(column.Name, options),

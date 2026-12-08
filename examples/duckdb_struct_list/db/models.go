@@ -24,6 +24,19 @@ type EventEntryMeta struct {
 	Note *string `mapstructure:"note"`
 }
 
+type Receipt struct {
+	ID     int32
+	TxID   string
+	Label  string
+	Amount int32
+	Lines  duckdb.Composite[[]*ReceiptLine]
+}
+
+type ReceiptLine struct {
+	Type   *string `mapstructure:"type"`
+	Amount *int32  `mapstructure:"amount"`
+}
+
 type Transaction struct {
 	ID    string
 	Items duckdb.Composite[[]*TransactionItem]
