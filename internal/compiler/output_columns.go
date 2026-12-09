@@ -757,16 +757,24 @@ func (c *Compiler) isImplicitColumnRef(ref *ast.ColumnRef) bool {
 
 func findColumnForRef(ref *ast.ColumnRef, tables []*Table, targetList *ast.List) error {
 	parts := stringSlice(ref.Fields)
-	var alias, name string
-	if len(parts) == 1 {
+	var schema, alias, name string
+	switch {
+	case len(parts) == 1:
 		name = parts[0]
-	} else if len(parts) == 2 {
+	case len(parts) == 2:
 		alias = parts[0]
 		name = parts[1]
+	case len(parts) == 3:
+		schema = parts[0]
+		alias = parts[1]
+		name = parts[2]
 	}
 
 	var found int
 	for _, t := range tables {
+		if schema != "" && t.Rel.Schema != schema {
+			continue
+		}
 		if alias != "" && t.Rel.Name != alias {
 			continue
 		}
