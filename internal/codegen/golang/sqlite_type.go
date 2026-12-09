@@ -12,6 +12,18 @@ import (
 
 func sqliteType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) string {
 	dt := strings.ToLower(sdk.DataType(col.Type))
+	// SQLite ignores declared arguments such as the (255) in CHAR(255) or the
+	// (10,2) in NUMERIC(10,2) when picking a column's affinity. Sized date and
+	// time types are left as they are: drivers only scan a column into
+	// time.Time when its declared type is exactly DATE, DATETIME or TIMESTAMP.
+	if name, _, ok := strings.Cut(dt, "("); ok {
+		name = strings.TrimSpace(name)
+		switch name {
+		case "date", "datetime", "timestamp":
+		default:
+			dt = name
+		}
+	}
 	notNull := col.NotNull || col.IsArray
 	emitPointersForNull := options.EmitPointersForNullTypes
 
@@ -66,7 +78,8 @@ func sqliteType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.
 
 	switch {
 
-	case strings.HasPrefix(dt, "character"),
+	case dt == "char",
+		strings.HasPrefix(dt, "character"),
 		strings.HasPrefix(dt, "varchar"),
 		strings.HasPrefix(dt, "varyingcharacter"),
 		strings.HasPrefix(dt, "nchar"),
