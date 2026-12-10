@@ -3,6 +3,7 @@ package golang
 import (
 	"bufio"
 	"fmt"
+	"go/token"
 	"sort"
 	"strings"
 
@@ -60,29 +61,125 @@ func buildEnums(req *plugin.GenerateRequest, options *opts.Options) []Enum {
 	return enums
 }
 
-func buildStructs(req *plugin.GenerateRequest, options *opts.Options) []Struct {
+func modelStructName(schema *plugin.Schema, table *plugin.Table, defaultSchema string, options *opts.Options) string {
+	var tableName string
+	if schema.Name == defaultSchema {
+		tableName = table.Rel.Name
+	} else {
+		tableName = schema.Name + "_" + table.Rel.Name
+	}
+	structName := tableName
+	if !options.EmitExactTableNames {
+		structName = inflection.Singular(inflection.SingularParams{
+			Name:       structName,
+			Exclusions: options.InflectionExcludeTableNames,
+		})
+	}
+	return StructName(structName, options)
+}
+
+func queryConstantName(queryName string, options *opts.Options) string {
+	if options.EmitExportedQueries {
+		return sdk.Title(queryName)
+	}
+	return escape(sdk.LowerTitle(queryName))
+}
+
+func reserveSupportAndQueryNames(queries []*plugin.Query, options *opts.Options, used map[string]struct{}) {
+	used["DBTX"] = struct{}{}
+	used["Queries"] = struct{}{}
+	used["New"] = struct{}{}
+	if options.EmitPreparedQueries {
+		used["Prepare"] = struct{}{}
+	}
+	if options.EmitInterface {
+		used["Querier"] = struct{}{}
+	}
+	qpl := int(*options.QueryParameterLimit)
+	for _, query := range queries {
+		if query.Name == "" || query.Cmd == "" {
+			continue
+		}
+		used[queryConstantName(query.Name, options)] = struct{}{}
+		if len(query.Params) >= 1 && (qpl == 0 || len(query.Params) > qpl || query.Cmd == metadata.CmdCopyFrom) {
+			used[query.Name+"Params"] = struct{}{}
+		}
+		if !(len(query.Columns) == 1 && query.Columns[0].EmbedTable == nil) && putOutColumns(query) {
+			used[query.Name+"Row"] = struct{}{}
+		}
+	}
+}
+
+func reserveEnumNames(enums []Enum, options *opts.Options, used map[string]struct{}) {
+	for _, e := range enums {
+		used[e.Name] = struct{}{}
+		used["Null"+e.Name] = struct{}{}
+		for _, c := range e.Constants {
+			used[c.Name] = struct{}{}
+		}
+		if options.EmitAllEnumValues {
+			used["All"+e.Name+"Values"] = struct{}{}
+		}
+	}
+}
+
+func reserveImportNames(options *opts.Options, used map[string]struct{}) {
+	for _, override := range options.Overrides {
+		o := override.ShimOverride
+		if o.GoType.BasicType || o.GoType.TypeName == "" {
+			continue
+		}
+		if o.GoType.Package != "" && token.IsIdentifier(o.GoType.Package) {
+			used[o.GoType.Package] = struct{}{}
+		}
+		typ := o.GoType.TypeName
+		for strings.HasPrefix(typ, "[]") || strings.HasPrefix(typ, "*") {
+			typ = strings.TrimPrefix(typ, "[]")
+			typ = strings.TrimPrefix(typ, "*")
+		}
+		if pkg, _, ok := strings.Cut(typ, "."); ok && token.IsIdentifier(pkg) {
+			used[pkg] = struct{}{}
+		}
+	}
+	if options.ModelsAreExternal() {
+		used[opts.ModelsImportAlias] = struct{}{}
+	}
+}
+
+func buildStructs(req *plugin.GenerateRequest, options *opts.Options, enums []Enum) ([]Struct, map[duckdbTableColKey]duckdbTableColResolved) {
 	var structs []Struct
+	var extraStructs []Struct
+	usedNames := make(map[string]struct{}, len(enums)*2)
+	reserveEnumNames(enums, options, usedNames)
+	reserveImportNames(options, usedNames)
+	if !options.ModelsAreExternal() {
+		reserveSupportAndQueryNames(req.Queries, options, usedNames)
+	} else if options.EmitExportedQueries {
+		for _, query := range req.Queries {
+			if query.Name != "" && query.Cmd != "" {
+				usedNames[queryConstantName(query.Name, options)] = struct{}{}
+			}
+		}
+	}
 	for _, schema := range req.Catalog.Schemas {
 		if schema.Name == "pg_catalog" || schema.Name == "information_schema" {
 			continue
 		}
 		for _, table := range schema.Tables {
-			var tableName string
-			if schema.Name == req.Catalog.DefaultSchema {
-				tableName = table.Rel.Name
-			} else {
-				tableName = schema.Name + "_" + table.Rel.Name
-			}
-			structName := tableName
-			if !options.EmitExactTableNames {
-				structName = inflection.Singular(inflection.SingularParams{
-					Name:       structName,
-					Exclusions: options.InflectionExcludeTableNames,
-				})
-			}
+			usedNames[modelStructName(schema, table, req.Catalog.DefaultSchema, options)] = struct{}{}
+		}
+	}
+	reserve := makeNameReserver(usedNames)
+	tableCols := map[duckdbTableColKey]duckdbTableColResolved{}
+
+	for _, schema := range req.Catalog.Schemas {
+		if schema.Name == "pg_catalog" || schema.Name == "information_schema" {
+			continue
+		}
+		for _, table := range schema.Tables {
 			s := Struct{
 				Table:   &plugin.Identifier{Schema: schema.Name, Name: table.Rel.Name},
-				Name:    StructName(structName, options),
+				Name:    modelStructName(schema, table, req.Catalog.DefaultSchema, options),
 				Comment: table.Comment,
 				IsModel: true,
 			}
@@ -95,9 +192,22 @@ func buildStructs(req *plugin.GenerateRequest, options *opts.Options) []Struct {
 					tags["json"] = JSONTagName(column.Name, options)
 				}
 				addExtraGoStructTags(tags, req, options, column)
+				scope := &duckdbStructScope{
+					parentGoName:   s.Name,
+					colOrFieldName: column.Name,
+					isModel:        true,
+					reserve:        reserve,
+					emit:           func(st Struct) { extraStructs = append(extraStructs, st) },
+				}
+				typ := goTypeWithScope(req, options, column, scope)
+				tableCols[duckdbTableColKey{schema: schema.Name, table: table.Rel.Name, column: column.Name}] = duckdbTableColResolved{
+					goType:   typ,
+					typeExpr: column.TypeExpr,
+					notNull:  column.NotNull,
+				}
 				s.Fields = append(s.Fields, Field{
 					Name:    StructName(column.Name, options),
-					Type:    goType(req, options, column),
+					Type:    typ,
 					Tags:    tags,
 					Comment: column.Comment,
 				})
@@ -105,10 +215,11 @@ func buildStructs(req *plugin.GenerateRequest, options *opts.Options) []Struct {
 			structs = append(structs, s)
 		}
 	}
+	structs = append(structs, extraStructs...)
 	if len(structs) > 0 {
 		sort.Slice(structs, func(i, j int) bool { return structs[i].Name < structs[j].Name })
 	}
-	return structs
+	return structs, tableCols
 }
 
 type goColumn struct {
@@ -134,6 +245,9 @@ func newGoEmbed(embed *plugin.Identifier, structs []Struct, defaultSchema string
 	}
 
 	for _, s := range structs {
+		if s.Table == nil {
+			continue
+		}
 		embedSchema := defaultSchema
 		if embed.Schema != "" {
 			embedSchema = embed.Schema
@@ -185,9 +299,22 @@ func argName(name string) string {
 	return out.String()
 }
 
-func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, structs []Struct) ([]Query, error) {
+func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, structs []Struct, tableCols map[duckdbTableColKey]duckdbTableColResolved) ([]Query, error) {
 	models := buildModelTypeSet(enums, structs)
 	qualifier := options.ModelsTypeQualifier()
+	usedQueryNames := map[string]struct{}{}
+	reserveEnumNames(enums, options, usedQueryNames)
+	reserveImportNames(options, usedQueryNames)
+	for _, s := range structs {
+		usedQueryNames[s.Name] = struct{}{}
+	}
+	reserveSupportAndQueryNames(req.Queries, options, usedQueryNames)
+	reserveQueryName := makeNameReserver(usedQueryNames)
+	lookupScope := &duckdbStructScope{
+		tableCols:     tableCols,
+		defaultSchema: req.Catalog.DefaultSchema,
+	}
+
 	qs := make([]Query, 0, len(req.Queries))
 	for _, query := range req.Queries {
 		if query.Name == "" {
@@ -197,12 +324,7 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			continue
 		}
 
-		var constantName string
-		if options.EmitExportedQueries {
-			constantName = sdk.Title(query.Name)
-		} else {
-			constantName = escape(sdk.LowerTitle(query.Name))
-		}
+		constantName := queryConstantName(query.Name, options)
 
 		comments := query.Comments
 		if options.EmitSqlAsComment {
@@ -258,7 +380,7 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 					paramName: p.Name,
 				})
 			}
-			s, err := columnsToStruct(req, options, gq.MethodName+"Params", cols, false, models, qualifier)
+			s, err := columnsToStruct(req, options, gq.MethodName+"Params", cols, false, models, qualifier, nil)
 			if err != nil {
 				return nil, err
 			}
@@ -302,10 +424,18 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 					retName += "_2"
 				}
 			}
+			retScope := &duckdbStructScope{
+				parentGoName:   gq.MethodName,
+				colOrFieldName: name,
+				tableCols:      tableCols,
+				defaultSchema:  req.Catalog.DefaultSchema,
+				reserve:        reserveQueryName,
+				emit:           func(st Struct) { gq.ExtraStructs = append(gq.ExtraStructs, st) },
+			}
 			gq.Ret = QueryValue{
 				Name:           retName,
 				DBName:         name,
-				Typ:            qualifyType(goType(req, options, c), models, qualifier),
+				Typ:            qualifyType(goTypeWithScope(req, options, c, retScope), models, qualifier),
 				SQLDriver:      sqlpkg,
 				Engine:         req.Settings.Engine,
 				ModelQualifier: qualifier,
@@ -315,14 +445,14 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			var emit bool
 
 			for _, s := range structs {
-				if len(s.Fields) != len(query.Columns) {
+				if s.Table == nil || len(s.Fields) != len(query.Columns) {
 					continue
 				}
 				same := true
 				for i, f := range s.Fields {
 					c := query.Columns[i]
 					sameName := f.Name == StructName(columnName(c, i), options)
-					sameType := f.Type == goType(req, options, c)
+					sameType := f.Type == goTypeWithScope(req, options, c, lookupScope)
 					sameTable := sdk.SameTableName(c.Table, s.Table, req.Catalog.DefaultSchema)
 					if !sameName || !sameType || !sameTable {
 						same = false
@@ -343,8 +473,15 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 						embed:  newGoEmbed(c.EmbedTable, structs, req.Catalog.DefaultSchema),
 					})
 				}
+				rowScope := &duckdbStructScope{
+					parentGoName:  gq.MethodName,
+					tableCols:     tableCols,
+					defaultSchema: req.Catalog.DefaultSchema,
+					reserve:       reserveQueryName,
+					emit:          func(st Struct) { gq.ExtraStructs = append(gq.ExtraStructs, st) },
+				}
 				var err error
-				gs, err = columnsToStruct(req, options, gq.MethodName+"Row", columns, true, models, qualifier)
+				gs, err = columnsToStruct(req, options, gq.MethodName+"Row", columns, true, models, qualifier, rowScope)
 				if err != nil {
 					return nil, err
 				}
@@ -387,7 +524,7 @@ func putOutColumns(query *plugin.Query) bool {
 // JSON tags: count, count_2, count_2
 //
 // This is unlikely to happen, so don't fix it yet
-func columnsToStruct(req *plugin.GenerateRequest, options *opts.Options, name string, columns []goColumn, useID bool, models modelTypeSet, qualifier string) (*Struct, error) {
+func columnsToStruct(req *plugin.GenerateRequest, options *opts.Options, name string, columns []goColumn, useID bool, models modelTypeSet, qualifier string, rowScope *duckdbStructScope) (*Struct, error) {
 	gs := Struct{
 		Name: name,
 	}
@@ -437,7 +574,13 @@ func columnsToStruct(req *plugin.GenerateRequest, options *opts.Options, name st
 			// A row struct is scanned into, a params struct is passed as
 			// arguments, and a driver can want different types for the two.
 			if useID {
-				f.Type = qualifyType(goType(req, options, c.Column), models, qualifier)
+				var colScope *duckdbStructScope
+				if rowScope != nil {
+					next := *rowScope
+					next.colOrFieldName = colName
+					colScope = &next
+				}
+				f.Type = qualifyType(goTypeWithScope(req, options, c.Column, colScope), models, qualifier)
 			} else {
 				f.Type = qualifyType(goParamType(req, options, c.Column), models, qualifier)
 			}

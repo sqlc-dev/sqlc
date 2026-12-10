@@ -299,6 +299,7 @@ type Query struct {
 	SourceName   string
 	Ret          QueryValue
 	Arg          QueryValue
+	ExtraStructs []Struct
 	// Used for :copyfrom
 	Table *plugin.Identifier
 }

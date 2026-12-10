@@ -1,0 +1,18 @@
+version: "2"
+sql:
+  - engine: "duckdb"
+    schema: "schema.sql"
+    queries: "query.sql"
+    gen:
+      go:
+        package: "queries"
+        out: "queries"
+        sql_package: "database/sql"
+        output_models_package: "models"
+        output_models_path: "models"
+        output_models_import: "github.com/sqlc-dev/sqlc/endtoend/duckdb_struct_list/external_models/models"
+        omit_unused_structs: true
+        emit_db_tags: true
+        emit_json_tags: true
+        rename:
+          first_name: "GivenName"

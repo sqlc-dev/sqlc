@@ -1,0 +1,19 @@
+version: "2"
+sql:
+  - engine: "duckdb"
+    schema: "schema.sql"
+    queries: "query.sql"
+    gen:
+      go:
+        package: "overridealiascollision"
+        out: "go"
+        sql_package: "database/sql"
+        rename:
+          db_record: "re"
+          items: "cord"
+        overrides:
+          - column: "db_record.created_at"
+            go_type:
+              import: "time"
+              package: "Record"
+              type: "Time"

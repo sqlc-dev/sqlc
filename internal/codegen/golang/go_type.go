@@ -39,17 +39,21 @@ func addExtraGoStructTags(tags map[string]string, req *plugin.GenerateRequest, o
 // goType is the Go type of a column's value: what a query's row scans
 // into, or what a table's model holds.
 func goType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) string {
-	return goValueType(req, options, col, false)
+	return goValueType(req, options, col, false, nil)
+}
+
+func goTypeWithScope(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, scope *duckdbStructScope) string {
+	return goValueType(req, options, col, false, scope)
 }
 
 // goParamType is the Go type of a parameter's value: what is passed to the
 // driver for it. It differs from goType only where a driver reads a value
 // through a type it will not accept as an argument.
 func goParamType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) string {
-	return goValueType(req, options, col, true)
+	return goValueType(req, options, col, true, nil)
 }
 
-func goValueType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool) string {
+func goValueType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool, scope *duckdbStructScope) string {
 	// Check if the column's type has been overridden
 	for _, override := range options.Overrides {
 		oride := override.ShimOverride
@@ -69,7 +73,7 @@ func goValueType(req *plugin.GenerateRequest, options *opts.Options, col *plugin
 			return oride.GoType.TypeName
 		}
 	}
-	typ, complete := goInnerType(req, options, col, param)
+	typ, complete := goInnerType(req, options, col, param, scope)
 	if col.IsSqlcSlice {
 		return "[]" + typ
 	}
@@ -83,7 +87,7 @@ func goValueType(req *plugin.GenerateRequest, options *opts.Options, col *plugin
 // return the element type of an array column and leave the dimensions to
 // goType; the mappers that read the type expression render the whole type,
 // arrays included, and say so with complete.
-func goInnerType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool) (typ string, complete bool) {
+func goInnerType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool, scope *duckdbStructScope) (typ string, complete bool) {
 	// package overrides have a higher precedence
 	for _, override := range options.Overrides {
 		oride := override.ShimOverride
@@ -106,7 +110,7 @@ func goInnerType(req *plugin.GenerateRequest, options *opts.Options, col *plugin
 	case engineClickHouse:
 		return clickhouseType(req, options, col, param), true
 	case engineDuckDB:
-		return duckdbType(req, options, col, param), true
+		return duckdbType(req, options, col, param, scope), true
 	case engineGoogleSQL:
 		return googlesqlType(req, options, col), true
 	case engineMSSQL:
