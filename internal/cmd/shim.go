@@ -255,9 +255,13 @@ func pluginTypeArg(a core.TypeArg) *plugin.TypeArg {
 }
 
 func pluginQueryParam(p compiler.Parameter) *plugin.Parameter {
+	col := pluginQueryColumn(p.Column)
+	if col.Name == "" {
+		col.Name = p.InferredName
+	}
 	return &plugin.Parameter{
 		Number: int32(p.Number),
-		Column: pluginQueryColumn(p.Column),
+		Column: col,
 		Name:   p.Name,
 	}
 }
