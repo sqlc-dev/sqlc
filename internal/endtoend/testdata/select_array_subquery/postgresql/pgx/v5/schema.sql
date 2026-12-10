@@ -1,0 +1,10 @@
+CREATE TABLE singers (
+	id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+	name TEXT NOT NULL
+);
+
+CREATE TABLE albums(
+	singer_id BIGINT NOT NULL REFERENCES singers (id),
+	album_id BIGINT NOT NULL,
+	PRIMARY KEY (singer_id, album_id)
+);
