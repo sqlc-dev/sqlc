@@ -216,7 +216,8 @@ func Dialected(d Dialect, src string) *Result {
 		}
 
 		stmt.Dollar, stmt.ParamErr = validatePlaceholders(occs)
-		stmt.Params = number(d, occs)
+		sd := effectiveDialect(d, occs)
+		stmt.Params = number(sd, occs)
 		stmt.Numbers = map[int]int{}
 
 		prev := start
@@ -224,7 +225,7 @@ func Dialected(d Dialect, src string) *Result {
 			occ := &occs[i]
 			b.WriteString(src[prev:occ.start])
 			newStart := b.Len()
-			replacement := d.replacement(occ)
+			replacement := sd.replacement(occ)
 			b.WriteString(replacement)
 			newEnd := b.Len()
 			prev = occ.end
@@ -313,6 +314,23 @@ func validatePlaceholders(occs []occurrence) (dollar bool, err error) {
 		}
 	}
 	return !unnumbered, nil
+}
+
+// effectiveDialect returns the dialect a statement is numbered and rewritten
+// under. sqlc.slice() expands into bare ?s at runtime, which renumbers every
+// placeholder after it, so a SQLite (StyleOrdinal) statement containing a slice
+// uses positional ? binding instead of ?N.
+func effectiveDialect(d Dialect, occs []occurrence) Dialect {
+	if d.Style != StyleOrdinal {
+		return d
+	}
+	for i := range occs {
+		if occs[i].kind == kindSlice {
+			d.Style = StyleQuestion
+			return d
+		}
+	}
+	return d
 }
 
 // number assigns a placeholder number to every occurrence and builds the
