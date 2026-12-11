@@ -2,6 +2,7 @@ package analyzer
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/sqlc-dev/sqlc/internal/core"
 	"github.com/sqlc-dev/sqlc/internal/sql/ast"
@@ -52,10 +53,32 @@ func (a *analyzer) appendFromItem(sc *scope, item ast.Node) error {
 		sc.rels = append(sc.rels, rel)
 		return nil
 	case *ast.JoinExpr:
+		start := len(sc.rels)
 		if err := a.appendFromItem(sc, v.Larg); err != nil {
 			return err
 		}
-		return a.appendFromItem(sc, v.Rarg)
+		mid := len(sc.rels)
+		if err := a.appendFromItem(sc, v.Rarg); err != nil {
+			return err
+		}
+		var unmatched []scopeRel
+		switch v.Jointype {
+		case ast.JoinTypeLeft:
+			unmatched = sc.rels[mid:]
+		case ast.JoinTypeRight:
+			unmatched = sc.rels[start:mid]
+		case ast.JoinTypeFull:
+			unmatched = sc.rels[start:]
+		}
+		if len(unmatched) != 0 && a.cat.OuterJoinFillsNulls() {
+			for i := range unmatched {
+				unmatched[i].cols = slices.Clone(unmatched[i].cols)
+				for j := range unmatched[i].cols {
+					unmatched[i].cols[j].NotNull = false
+				}
+			}
+		}
+		return nil
 	case *ast.RangeFunction:
 		rel, err := a.bindRangeFunction(v)
 		if err != nil {
