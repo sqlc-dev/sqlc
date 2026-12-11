@@ -153,16 +153,12 @@ func (p paramSearch) Visit(node ast.Node) astutils.Visitor {
 	case *ast.ParamRef:
 		parent := p.parent
 
-		if count, ok := p.limitCount.(*ast.ParamRef); ok {
-			if n.Number == count.Number {
-				parent = &limitCount{}
-			}
+		if n == p.limitCount {
+			parent = &limitCount{}
 		}
 
-		if offset, ok := p.limitOffset.(*ast.ParamRef); ok {
-			if n.Number == offset.Number {
-				parent = &limitOffset{}
-			}
+		if n == p.limitOffset {
+			parent = &limitOffset{}
 		}
 		if _, found := p.seen[n.Location]; found {
 			break

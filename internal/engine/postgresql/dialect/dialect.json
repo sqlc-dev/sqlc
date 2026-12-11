@@ -7,6 +7,7 @@
     "bool": "boolean"
   },
   "bool": "boolean",
+  "limit": "bigint",
   "comparison": ["=", "<>", "!=", "<", "<=", ">", ">=", "IS DISTINCT FROM", "IS NOT DISTINCT FROM"],
   "comparison_categories": "BNSDTU",
   "arithmetic": ["+", "-", "*", "/", "%"],
