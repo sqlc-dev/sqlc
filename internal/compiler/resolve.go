@@ -268,52 +268,81 @@ func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, 
 
 		case *ast.BetweenExpr:
 			if n == nil || n.Expr == nil || n.Left == nil || n.Right == nil {
-				fmt.Println("ast.BetweenExpr is nil")
 				continue
 			}
 
-			var key string
-			if ref, ok := n.Expr.(*ast.ColumnRef); ok {
-				itemsCount := len(ref.Fields.Items)
-				if str, ok := ref.Fields.Items[itemsCount-1].(*ast.String); ok {
-					key = str.Str
+			column, ok := n.Expr.(*ast.ColumnRef)
+			if !ok || column.Fields == nil {
+				continue
+			}
+			fields := stringSlice(column.Fields)
+			if len(fields) == 0 {
+				continue
+			}
+			key := fields[len(fields)-1]
+			var qualifier, qualifiedSchema string
+			if len(fields) > 1 {
+				qualifier = fields[len(fields)-2]
+				if len(fields) > 2 {
+					qualifiedSchema = fields[len(fields)-3]
+				} else if original, ok := aliasMap[qualifier]; ok {
+					qualifier, qualifiedSchema = original.Name, original.Schema
+					if qualifiedSchema == "" {
+						qualifiedSchema = c.DefaultSchema
+					}
 				}
 			}
 
+			var source *ast.TableName
+			var col *catalog.Column
 			for _, table := range tables {
 				schema := table.Schema
 				if schema == "" {
 					schema = c.DefaultSchema
 				}
-
-				if c, ok := typeMap[schema][table.Name][key]; ok {
-					defaultP := named.NewInferredParam(key, c.IsNotNull)
-					p, isNamed := params.FetchMerge(ref.ref.Number, defaultP)
-					var namePrefix string
-					if !isNamed {
-						if ref.ref == n.Left {
-							namePrefix = "from_"
-						} else if ref.ref == n.Right {
-							namePrefix = "to_"
+				if qualifier != "" && table.Name != qualifier || qualifiedSchema != "" && schema != qualifiedSchema {
+					continue
+				}
+				if candidate := typeMap[schema][table.Name][key]; candidate != nil {
+					if col != nil && col != candidate {
+						return nil, &sqlerr.Error{
+							Code:     "42703",
+							Message:  fmt.Sprintf("column reference %q is ambiguous", key),
+							Location: column.Location,
 						}
 					}
-
-					a = append(a, Parameter{
-						Number: ref.ref.Number,
-						Column: &Column{
-							Name:         namePrefix + p.Name(),
-							DataType:     dataType(&c.Type),
-							NotNull:      p.NotNull(),
-							Unsigned:     c.IsUnsigned,
-							IsArray:      c.IsArray,
-							ArrayDims:    c.ArrayDims,
-							Table:        table,
-							IsNamedParam: isNamed,
-							IsSqlcSlice:  p.IsSqlcSlice(),
-						},
-					})
+					source, col = table, candidate
 				}
 			}
+			if col == nil {
+				continue
+			}
+
+			defaultP := named.NewInferredParam(key, col.IsNotNull)
+			p, isNamed := params.FetchMerge(ref.ref.Number, defaultP)
+			var namePrefix string
+			if !isNamed {
+				if ref.ref == n.Left {
+					namePrefix = "from_"
+				} else if ref.ref == n.Right {
+					namePrefix = "to_"
+				}
+			}
+
+			a = append(a, Parameter{
+				Number: ref.ref.Number,
+				Column: &Column{
+					Name:         namePrefix + p.Name(),
+					DataType:     dataType(&col.Type),
+					NotNull:      p.NotNull(),
+					Unsigned:     col.IsUnsigned,
+					IsArray:      col.IsArray,
+					ArrayDims:    col.ArrayDims,
+					Table:        source,
+					IsNamedParam: isNamed,
+					IsSqlcSlice:  p.IsSqlcSlice(),
+				},
+			})
 
 		case *ast.FuncCall:
 			fun, err := c.ResolveFuncCall(n)

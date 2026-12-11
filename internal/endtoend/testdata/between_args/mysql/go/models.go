@@ -4,6 +4,15 @@
 
 package querytest
 
+import (
+	"database/sql"
+)
+
+type Discount struct {
+	ProductID int64
+	Price     sql.NullInt64
+}
+
 type Product struct {
 	ID    int64
 	Name  string
