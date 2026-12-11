@@ -15,7 +15,7 @@ SELECT a FROM foo
 LIMIT $1
 `
 
-func (q *Queries) FooLimit(ctx context.Context, limit int32) ([]sql.NullString, error) {
+func (q *Queries) FooLimit(ctx context.Context, limit int64) ([]sql.NullString, error) {
 	rows, err := q.db.QueryContext(ctx, fooLimit, limit)
 	if err != nil {
 		return nil, err
@@ -44,8 +44,8 @@ LIMIT $1 OFFSET $2
 `
 
 type FooLimitOffsetParams struct {
-	Limit  int32
-	Offset int32
+	Limit  int64
+	Offset int64
 }
 
 func (q *Queries) FooLimitOffset(ctx context.Context, arg FooLimitOffsetParams) ([]sql.NullString, error) {
