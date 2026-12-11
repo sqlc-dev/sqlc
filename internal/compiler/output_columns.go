@@ -48,11 +48,17 @@ func hasStarRef(cf *ast.ColumnRef) bool {
 	return false
 }
 
+type outerScope struct {
+	tables     []*Table
+	rtables    []*Table
+	fromClause *ast.List
+}
+
 // Compute the output columns for a statement.
 //
 // Return an error if column references are ambiguous
 // Return an error if column references don't exist
-func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, error) {
+func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node, outer ...outerScope) ([]*Column, error) {
 	tables, err := c.sourceTables(qc, node)
 	if err != nil {
 		return nil, err
@@ -77,7 +83,7 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 
 		if n.GroupClause != nil {
 			for _, item := range n.GroupClause.Items {
-				if err := c.findColumnForNode(item, tables, targets); err != nil {
+				if err := c.findColumnForNode(item, tables, targets, outer); err != nil {
 					return nil, err
 				}
 			}
@@ -93,7 +99,7 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 					if !ok {
 						continue
 					}
-					if err := c.findColumnForNode(sb.Node, tables, targets); err != nil {
+					if err := c.findColumnForNode(sb.Node, tables, targets, outer); err != nil {
 						return nil, fmt.Errorf("%v: if you want to skip this validation, set 'strict_order_by' to false", err)
 					}
 				}
@@ -109,7 +115,7 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 						if !ok {
 							continue
 						}
-						if err := c.findColumnForNode(caseExpr.Xpr, tables, targets); err != nil {
+						if err := c.findColumnForNode(caseExpr.Xpr, tables, targets, outer); err != nil {
 							return nil, fmt.Errorf("%v: if you want to skip this validation, set 'strict_order_by' to false", err)
 						}
 					}
@@ -120,11 +126,23 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 		// For UNION queries, targets is empty and we need to look for the
 		// columns in Largs.
 		if isUnion {
-			return c.outputColumns(qc, n.Larg)
+			return c.outputColumns(qc, n.Larg, outer...)
 		}
 	case *ast.UpdateStmt:
 		targets = n.ReturningList
 	}
+
+	var fromClause *ast.List
+	if sel, ok := node.(*ast.SelectStmt); ok {
+		fromClause = sel.FromClause
+	}
+	subOuter := make([]outerScope, 0, len(outer)+1)
+	subOuter = append(subOuter, outerScope{
+		tables:     tables,
+		rtables:    rtables,
+		fromClause: fromClause,
+	})
+	subOuter = append(subOuter, outer...)
 
 	var cols []*Column
 
@@ -242,7 +260,7 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 					continue
 				}
 				if ref, ok := arg.(*ast.ColumnRef); ok {
-					columns, err := outputColumnRefs(res, tablesForRef(ref, tables, rtables), ref)
+					columns, err := resolveOutputColumnRefs(res, tables, rtables, outer, ref)
 					if err != nil {
 						return nil, err
 					}
@@ -308,7 +326,7 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 				continue
 			}
 
-			columns, err := outputColumnRefs(res, tablesForRef(n, tables, rtables), n)
+			columns, err := resolveOutputColumnRefs(res, tables, rtables, outer, n)
 			if err != nil {
 				return nil, err
 			}
@@ -345,7 +363,7 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 			case ast.EXISTS_SUBLINK:
 				cols = append(cols, &Column{Name: name, DataType: "bool", NotNull: true})
 			case ast.EXPR_SUBLINK:
-				subcols, err := c.outputColumns(qc, n.Subselect)
+				subcols, err := c.outputColumns(qc, n.Subselect, subOuter...)
 				if err != nil {
 					return nil, err
 				}
@@ -353,6 +371,7 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 				if res.Name != nil {
 					first.Name = *res.Name
 				}
+				first.skipTableRequiredCheck = true
 				cols = append(cols, first)
 			default:
 				cols = append(cols, &Column{Name: name, DataType: "any", NotNull: false})
@@ -381,7 +400,7 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 			cols = append(cols, col)
 
 		case *ast.SelectStmt:
-			subcols, err := c.outputColumns(qc, n)
+			subcols, err := c.outputColumns(qc, n, subOuter...)
 			if err != nil {
 				return nil, err
 			}
@@ -389,6 +408,7 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 			if res.Name != nil {
 				first.Name = *res.Name
 			}
+			first.skipTableRequiredCheck = true
 			cols = append(cols, first)
 
 		default:
@@ -403,20 +423,24 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 
 	if n, ok := node.(*ast.SelectStmt); ok {
 		for _, col := range cols {
-			if !col.NotNull || col.Table == nil || col.skipTableRequiredCheck {
-				continue
-			}
-			for _, f := range n.FromClause.Items {
-				res := isTableRequired(f, col, tableRequired)
-				if res != tableNotFound {
-					col.NotNull = res == tableRequired
-					break
-				}
-			}
+			applyJoinNullability(col, n.FromClause)
 		}
 	}
 
 	return cols, nil
+}
+
+func applyJoinNullability(col *Column, fromClause *ast.List) {
+	if fromClause == nil || !col.NotNull || col.Table == nil || col.skipTableRequiredCheck {
+		return
+	}
+	for _, f := range fromClause.Items {
+		res := isTableRequired(f, col, tableRequired)
+		if res != tableNotFound {
+			col.NotNull = res == tableRequired
+			break
+		}
+	}
 }
 
 const (
@@ -658,7 +682,99 @@ func (c *Compiler) sourceTables(qc *QueryCatalog, node ast.Node) ([]*Table, erro
 	return tables, nil
 }
 
+func hasMatchingTable(tables []*Table, schema, alias string) bool {
+	for _, t := range tables {
+		if t.Rel == nil {
+			continue
+		}
+		if schema != "" && t.Rel.Schema != schema {
+			continue
+		}
+		if t.Rel.Name == alias {
+			return true
+		}
+	}
+	return false
+}
+
+func resolveOutputColumnRefs(res *ast.ResTarget, tables, rtables []*Table, outer []outerScope, node *ast.ColumnRef) ([]*Column, error) {
+	curTables := tablesForRef(node, tables, rtables)
+	if len(outer) == 0 {
+		return outputColumnRefs(res, curTables, node)
+	}
+
+	parts := stringSlice(node.Fields)
+	var schema, alias string
+	switch len(parts) {
+	case 1:
+	case 2:
+		alias = parts[0]
+	case 3:
+		schema = parts[0]
+		alias = parts[1]
+	default:
+		return outputColumnRefs(res, curTables, node)
+	}
+
+	if alias != "" {
+		if hasMatchingTable(curTables, schema, alias) {
+			return outputColumnRefs(res, curTables, node)
+		}
+		for _, scope := range outer {
+			scopeTables := tablesForRef(node, scope.tables, scope.rtables)
+			if !hasMatchingTable(scopeTables, schema, alias) {
+				continue
+			}
+			cols, err := outputColumnRefs(res, scopeTables, node)
+			if err != nil {
+				return nil, err
+			}
+			for _, col := range cols {
+				applyJoinNullability(col, scope.fromClause)
+				col.skipTableRequiredCheck = true
+			}
+			return cols, nil
+		}
+		return outputColumnRefs(res, curTables, node)
+	}
+
+	cols, found, err := lookupOutputColumnRefs(res, curTables, node)
+	if err != nil || found > 0 {
+		return cols, err
+	}
+	for _, scope := range outer {
+		cols, found, err = lookupOutputColumnRefs(res, scope.tables, node)
+		if err != nil {
+			return nil, err
+		}
+		if found > 0 {
+			for _, col := range cols {
+				applyJoinNullability(col, scope.fromClause)
+				col.skipTableRequiredCheck = true
+			}
+			return cols, nil
+		}
+	}
+	return outputColumnRefs(res, curTables, node)
+}
+
 func outputColumnRefs(res *ast.ResTarget, tables []*Table, node *ast.ColumnRef) ([]*Column, error) {
+	cols, found, err := lookupOutputColumnRefs(res, tables, node)
+	if err != nil {
+		return nil, err
+	}
+	if found == 0 {
+		parts := stringSlice(node.Fields)
+		return nil, &sqlerr.Error{
+			Code:     "42703",
+			Message:  fmt.Sprintf("column %q does not exist", parts[len(parts)-1]),
+			Location: res.Location,
+		}
+	}
+	return cols, nil
+}
+
+func lookupOutputColumnRefs(res *ast.ResTarget, tables []*Table, node *ast.ColumnRef) ([]*Column, int, error) {
 	parts := stringSlice(node.Fields)
 	var schema, name, alias string
 	switch {
@@ -672,7 +788,7 @@ func outputColumnRefs(res *ast.ResTarget, tables []*Table, node *ast.ColumnRef) 
 		alias = parts[1]
 		name = parts[2]
 	default:
-		return nil, fmt.Errorf("unknown number of fields: %d", len(parts))
+		return nil, 0, fmt.Errorf("unknown number of fields: %d", len(parts))
 	}
 	var cols []*Column
 	var found int
@@ -708,24 +824,17 @@ func outputColumnRefs(res *ast.ResTarget, tables []*Table, node *ast.ColumnRef) 
 			}
 		}
 	}
-	if found == 0 {
-		return nil, &sqlerr.Error{
-			Code:     "42703",
-			Message:  fmt.Sprintf("column %q does not exist", name),
-			Location: res.Location,
-		}
-	}
 	if found > 1 {
-		return nil, &sqlerr.Error{
+		return nil, found, &sqlerr.Error{
 			Code:     "42703",
 			Message:  fmt.Sprintf("column reference %q is ambiguous", name),
 			Location: res.Location,
 		}
 	}
-	return cols, nil
+	return cols, found, nil
 }
 
-func (c *Compiler) findColumnForNode(item ast.Node, tables []*Table, targetList *ast.List) error {
+func (c *Compiler) findColumnForNode(item ast.Node, tables []*Table, targetList *ast.List, outer []outerScope) error {
 	ref, ok := item.(*ast.ColumnRef)
 	if !ok {
 		return nil
@@ -733,7 +842,7 @@ func (c *Compiler) findColumnForNode(item ast.Node, tables []*Table, targetList 
 	if c.isImplicitColumnRef(ref) {
 		return nil
 	}
-	return findColumnForRef(ref, tables, targetList)
+	return findColumnForRef(ref, tables, targetList, outer)
 }
 
 // isImplicitColumnRef reports whether ref names a column that every table in
@@ -755,7 +864,7 @@ func (c *Compiler) isImplicitColumnRef(ref *ast.ColumnRef) bool {
 	return false
 }
 
-func findColumnForRef(ref *ast.ColumnRef, tables []*Table, targetList *ast.List) error {
+func findColumnForRef(ref *ast.ColumnRef, tables []*Table, targetList *ast.List, outer []outerScope) error {
 	parts := stringSlice(ref.Fields)
 	var alias, name string
 	if len(parts) == 1 {
@@ -765,20 +874,23 @@ func findColumnForRef(ref *ast.ColumnRef, tables []*Table, targetList *ast.List)
 		name = parts[1]
 	}
 
-	var found int
-	for _, t := range tables {
-		if alias != "" && t.Rel.Name != alias {
-			continue
-		}
-
-		// Find matching column
-		for _, c := range t.Columns {
-			if c.Name == name {
-				found++
-				break
+	countInTables := func(ts []*Table) int {
+		var n int
+		for _, t := range ts {
+			if alias != "" && (t.Rel == nil || t.Rel.Name != alias) {
+				continue
+			}
+			for _, c := range t.Columns {
+				if c.Name == name {
+					n++
+					break
+				}
 			}
 		}
+		return n
 	}
+
+	found := countInTables(tables)
 
 	// Find matching alias if necessary
 	if found == 0 {
@@ -789,6 +901,18 @@ func findColumnForRef(ref *ast.ColumnRef, tables []*Table, targetList *ast.List)
 			}
 			if resTarget.Name != nil && *resTarget.Name == name {
 				found++
+			}
+		}
+	}
+
+	if found == 0 && len(outer) > 0 && !(alias != "" && hasMatchingTable(tables, "", alias)) {
+		for _, scope := range outer {
+			if alias != "" && !hasMatchingTable(scope.tables, "", alias) {
+				continue
+			}
+			found = countInTables(scope.tables)
+			if alias != "" || found > 0 {
+				break
 			}
 		}
 	}
