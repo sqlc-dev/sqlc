@@ -77,6 +77,10 @@ const FlagPropagateNullable = "functions.propagate_nullable"
 // e.id.
 const FlagQualifyDuplicateColumns = "columns.qualify_duplicates"
 
+// FlagOuterJoinFillsNulls marks dialects whose outer joins fill the missing
+// side with NULLs rather than column defaults.
+const FlagOuterJoinFillsNulls = "joins.fill_nulls"
+
 // FlagDefaultSchema holds the schema the dialect puts an unqualified object
 // in, when that is not the catalog's own default: a type in it is reported
 // without its schema.
@@ -193,6 +197,15 @@ func (c *Catalog) QualifiesDuplicateColumns() bool {
 		return false
 	}
 	v, _ := c.DialectFlag(c.dialectOID, FlagQualifyDuplicateColumns)
+	return v == "true"
+}
+
+// OuterJoinFillsNulls reports whether an outer join null-extends unmatched rows.
+func (c *Catalog) OuterJoinFillsNulls() bool {
+	if c.dialectOID == 0 {
+		return false
+	}
+	v, _ := c.DialectFlag(c.dialectOID, FlagOuterJoinFillsNulls)
 	return v == "true"
 }
 
