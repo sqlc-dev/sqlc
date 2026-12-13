@@ -77,6 +77,8 @@ const FlagPropagateNullable = "functions.propagate_nullable"
 // e.id.
 const FlagQualifyDuplicateColumns = "columns.qualify_duplicates"
 
+const FlagExpandUnnest = "functions.expand_unnest"
+
 // FlagDefaultSchema holds the schema the dialect puts an unqualified object
 // in, when that is not the catalog's own default: a type in it is reported
 // without its schema.
@@ -193,6 +195,14 @@ func (c *Catalog) QualifiesDuplicateColumns() bool {
 		return false
 	}
 	v, _ := c.DialectFlag(c.dialectOID, FlagQualifyDuplicateColumns)
+	return v == "true"
+}
+
+func (c *Catalog) ExpandsUnnest() bool {
+	if c.dialectOID == 0 {
+		return false
+	}
+	v, _ := c.DialectFlag(c.dialectOID, FlagExpandUnnest)
 	return v == "true"
 }
 

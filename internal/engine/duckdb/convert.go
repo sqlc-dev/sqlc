@@ -554,12 +554,7 @@ func (c *cc) convertFunction(e *dw.FunctionExpression) ast.Node {
 	}
 	fc.Funcname.Items = append(fc.Funcname.Items, &ast.String{Str: name})
 
-	for _, arg := range e.Arguments {
-		if fc.Args == nil {
-			fc.Args = &ast.List{}
-		}
-		fc.Args.Items = append(fc.Args.Items, c.convertExpr(arg.Expr))
-	}
+	fc.Args = c.convertFunctionArgs(e.Arguments)
 	if e.Filter != nil {
 		fc.AggFilter = c.convertExpr(e.Filter)
 	}
@@ -567,6 +562,27 @@ func (c *cc) convertFunction(e *dw.FunctionExpression) ast.Node {
 		fc.AggOrder = c.convertOrderBys(e.OrderBys)
 	}
 	return fc
+}
+
+func (c *cc) convertFunctionArgs(args []dw.FunctionArgument) *ast.List {
+	if len(args) == 0 {
+		return nil
+	}
+	list := &ast.List{Items: make([]ast.Node, 0, len(args))}
+	for i, arg := range args {
+		val := c.convertExpr(arg.Expr)
+		if arg.Name != "" {
+			name := identifier(arg.Name)
+			val = &ast.NamedArgExpr{
+				Arg:       val,
+				Name:      &name,
+				Argnumber: i,
+				Location:  c.loc(arg.Expr),
+			}
+		}
+		list.Items = append(list.Items, val)
+	}
+	return list
 }
 
 func (c *cc) convertOperator(e *dw.OperatorExpression) ast.Node {
@@ -787,12 +803,7 @@ func (c *cc) convertWindow(e *dw.WindowExpression) ast.Node {
 		AggDistinct: e.Distinct,
 		Over:        &ast.WindowDef{Location: c.loc(e)},
 	}
-	for _, arg := range e.Arguments {
-		if fc.Args == nil {
-			fc.Args = &ast.List{}
-		}
-		fc.Args.Items = append(fc.Args.Items, c.convertExpr(arg.Expr))
-	}
+	fc.Args = c.convertFunctionArgs(e.Arguments)
 	if e.FilterExpr != nil {
 		fc.AggFilter = c.convertExpr(e.FilterExpr)
 	}
