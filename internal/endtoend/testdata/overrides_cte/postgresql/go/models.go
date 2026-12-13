@@ -5,7 +5,7 @@
 package querytest
 
 import (
-	"example.com/user"
+	"github.com/sqlc-dev/sqlc/endtoend/overrides_cte/user"
 )
 
 type User struct {

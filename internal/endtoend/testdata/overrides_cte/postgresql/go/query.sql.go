@@ -8,7 +8,7 @@ package querytest
 import (
 	"context"
 
-	"example.com/user"
+	"github.com/sqlc-dev/sqlc/endtoend/overrides_cte/user"
 )
 
 const explicitOverride = `-- name: ExplicitOverride :one
