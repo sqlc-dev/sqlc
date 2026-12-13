@@ -295,10 +295,14 @@ type Query struct {
 	MethodName   string
 	FieldName    string
 	ConstantName string
-	SQL          string
-	SourceName   string
-	Ret          QueryValue
-	Arg          QueryValue
+	// ExecResultName is the local variable holding the sql.Result returned by
+	// ExecContext for :execrows queries. It is chosen so that it does not
+	// shadow a query parameter.
+	ExecResultName string
+	SQL            string
+	SourceName     string
+	Ret            QueryValue
+	Arg            QueryValue
 	// Used for :copyfrom
 	Table *plugin.Identifier
 }

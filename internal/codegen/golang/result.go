@@ -185,6 +185,26 @@ func argName(name string) string {
 	return out.String()
 }
 
+// nonConflictingName returns name with a numeric suffix if it would shadow one
+// of the query's parameters. ExecContext's result is assigned to a local
+// variable, so a parameter with the same name makes the generated code fail to
+// compile (see sqlc-dev/sqlc#4115).
+func nonConflictingName(name string, arg QueryValue) string {
+	for {
+		conflict := false
+		for _, p := range arg.Pairs() {
+			if p.Name == name {
+				conflict = true
+				break
+			}
+		}
+		if !conflict {
+			return name
+		}
+		name += "_2"
+	}
+}
+
 func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, structs []Struct) ([]Query, error) {
 	models := buildModelTypeSet(enums, structs)
 	qualifier := options.ModelsTypeQualifier()
@@ -278,6 +298,10 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			if len(query.Params) <= qpl && query.Cmd != ":copyfrom" {
 				gq.Arg.Emit = false
 			}
+		}
+
+		if query.Cmd == metadata.CmdExecRows {
+			gq.ExecResultName = nonConflictingName("result", gq.Arg)
 		}
 
 		if len(query.Columns) == 1 && query.Columns[0].EmbedTable == nil {

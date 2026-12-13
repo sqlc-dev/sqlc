@@ -76,3 +76,45 @@ func TestPutOutColumns_AlwaysTrueWhenQueryHasColumns(t *testing.T) {
 		t.Error("should be true when we have columns")
 	}
 }
+
+func TestNonConflictingName(t *testing.T) {
+	tests := []struct {
+		name string
+		arg  QueryValue
+		want string
+	}{
+		{
+			name: "no conflict",
+			arg:  QueryValue{Name: "id", Typ: "string"},
+			want: "result",
+		},
+		{
+			name: "single argument conflict",
+			arg:  QueryValue{Name: "result", Typ: "string"},
+			want: "result_2",
+		},
+		{
+			name: "flattened struct argument conflict",
+			arg: QueryValue{Struct: &Struct{Fields: []Field{
+				{Name: "State"},
+				{Name: "Result"},
+				{Name: "ID"},
+			}}},
+			want: "result_2",
+		},
+		{
+			name: "struct argument is named arg",
+			arg: QueryValue{Emit: true, Name: "arg", Struct: &Struct{Fields: []Field{
+				{Name: "Result"},
+			}}},
+			want: "result",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := nonConflictingName("result", tc.arg); got != tc.want {
+				t.Errorf("nonConflictingName() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

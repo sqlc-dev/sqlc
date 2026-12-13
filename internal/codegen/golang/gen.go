@@ -98,7 +98,9 @@ func (t *tmplCtx) codegenQueryRetval(q Query) (string, error) {
 		return "rows, err :=", nil
 	case ":exec":
 		return "_, err :=", nil
-	case ":execrows", ":execlastid":
+	case ":execrows":
+		return q.ExecResultName + ", err :=", nil
+	case ":execlastid":
 		return "result, err :=", nil
 	case ":execresult":
 		if t.WrapErrors {
