@@ -47,10 +47,13 @@ func (comp *Compiler) buildQueryCatalog(c *catalog.Catalog, node ast.Node, embed
 					}
 				}
 				rel := &ast.TableName{Name: *cte.Ctename}
-				for i := range cols {
-					cols[i].Table = rel
+				for i, col := range cols {
+					if col.CTEOrigin == nil && col.baseName != "" {
+						col.CTEOrigin = &Column{Table: col.Table, Name: col.baseName}
+					}
+					col.Table = rel
 					if len(names) > i {
-						cols[i].Name = names[i]
+						col.Name = names[i]
 					}
 				}
 				qc.ctes[*cte.Ctename] = &Table{
@@ -65,6 +68,7 @@ func (comp *Compiler) buildQueryCatalog(c *catalog.Catalog, node ast.Node, embed
 
 func ConvertColumn(rel *ast.TableName, c *catalog.Column) *Column {
 	return &Column{
+		baseName:  c.Name,
 		Table:     rel,
 		Name:      c.Name,
 		DataType:  dataType(&c.Type),

@@ -1,0 +1,16 @@
+version: "2"
+sql:
+  - schema: "schema.sql"
+    queries: "query.sql"
+    engine: "postgresql"
+    gen:
+      go:
+        package: "querytest"
+        out: "go"
+        overrides:
+          - column: users.id
+            go_type: example.com/user.ID
+          - column: users.email
+            go_type: example.com/user.Email
+          - column: picked.id
+            go_type: example.com/user.PickedID
