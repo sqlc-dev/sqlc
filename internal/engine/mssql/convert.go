@@ -827,6 +827,7 @@ func (c *cc) convertInsertStatement(n *tsql.InsertStatement) ast.Node {
 	case *tsql.ValuesInsertSource:
 		if !src.IsDefaultValues {
 			sel := &ast.SelectStmt{
+				FromClause:  &ast.List{},
 				ValuesLists: &ast.List{},
 			}
 			for _, row := range src.RowValues {

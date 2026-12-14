@@ -1,0 +1,24 @@
+[
+  {
+    "name": "CopyWidgets",
+    "cmd": ":copyfrom",
+    "columns": [],
+    "params": [
+      {
+        "number": 1,
+        "column": {
+          "name": "label",
+          "type": {
+            "name": "nvarchar",
+            "args": [
+              {
+                "int": 100
+              }
+            ]
+          },
+          "table": "widgets"
+        }
+      }
+    ]
+  }
+]
