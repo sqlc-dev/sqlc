@@ -55,6 +55,8 @@ func (c *cc) convert(node tsql.Node) ast.Node {
 		return c.convertUpdateStatement(n)
 	case *tsql.DeleteStatement:
 		return c.convertDeleteStatement(n)
+	case *tsql.TruncateTableStatement:
+		return c.convertTruncateTableStatement(n)
 	case *tsql.CreateTableStatement:
 		return c.convertCreateTableStatement(n)
 	case *tsql.DropTableStatement:
@@ -1030,6 +1032,15 @@ func andQuals(where ast.Node, quals []ast.Node) ast.Node {
 		}
 	}
 	return where
+}
+
+func (c *cc) convertTruncateTableStatement(n *tsql.TruncateTableStatement) ast.Node {
+	if n.TableName == nil {
+		return todo(n)
+	}
+	return &ast.TruncateStmt{
+		Relations: &ast.List{Items: []ast.Node{c.parseRangeVar(n.TableName)}},
+	}
 }
 
 func (c *cc) convertCreateTableStatement(n *tsql.CreateTableStatement) ast.Node {
