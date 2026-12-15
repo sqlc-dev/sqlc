@@ -9,6 +9,28 @@ import (
 	"context"
 )
 
+const getBase = `-- name: GetBase :one
+SELECT id, note FROM base LIMIT 1
+`
+
+func (q *Queries) GetBase(ctx context.Context) (Base, error) {
+	row := q.db.QueryRowContext(ctx, getBase)
+	var i Base
+	err := row.Scan(&i.ID, &i.Note)
+	return i, err
+}
+
+const getChild = `-- name: GetChild :one
+SELECT id, note FROM child LIMIT 1
+`
+
+func (q *Queries) GetChild(ctx context.Context) (Child, error) {
+	row := q.db.QueryRowContext(ctx, getChild)
+	var i Child
+	err := row.Scan(&i.ID, &i.Note)
+	return i, err
+}
+
 const getRiskType = `-- name: GetRiskType :one
 SELECT key, parent FROM lookup_risk_type WHERE key = $1
 `
@@ -18,4 +40,15 @@ func (q *Queries) GetRiskType(ctx context.Context, key string) (LookupRiskType, 
 	var i LookupRiskType
 	err := row.Scan(&i.Key, &i.Parent)
 	return i, err
+}
+
+const getTemplate = `-- name: GetTemplate :one
+SELECT note FROM template LIMIT 1
+`
+
+func (q *Queries) GetTemplate(ctx context.Context) (string, error) {
+	row := q.db.QueryRowContext(ctx, getTemplate)
+	var note string
+	err := row.Scan(&note)
+	return note, err
 }

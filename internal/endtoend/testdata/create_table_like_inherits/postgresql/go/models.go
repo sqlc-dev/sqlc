@@ -8,6 +8,16 @@ import (
 	"database/sql"
 )
 
+type Base struct {
+	ID   sql.NullInt64
+	Note sql.NullString
+}
+
+type Child struct {
+	ID   sql.NullInt64
+	Note string
+}
+
 type Lookup struct {
 	Key    string
 	Parent sql.NullString
@@ -16,4 +26,8 @@ type Lookup struct {
 type LookupRiskType struct {
 	Key    string
 	Parent sql.NullString
+}
+
+type Template struct {
+	Note string
 }

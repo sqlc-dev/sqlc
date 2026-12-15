@@ -281,7 +281,9 @@ func (c *Catalog) createTable(stmt *ast.CreateTableStmt) error {
 	seen := make(map[string]bool)            // used to check for duplicate column names
 	// addColumn appends col unless a column with that name was already added
 	// by INHERITS or LIKE. A duplicate is merged: it must have the same type,
-	// and the column is NOT NULL if any of its sources are.
+	// and the column is NOT NULL if any of its sources are. The column is
+	// copied, so merging NOT NULL later never changes the INHERITS parent or
+	// LIKE template it came from.
 	addColumn := func(col *Column) error {
 		if notNull, ok := seen[col.Name]; ok {
 			seen[col.Name] = notNull || col.IsNotNull
@@ -294,7 +296,8 @@ func (c *Catalog) createTable(stmt *ast.CreateTableStmt) error {
 		}
 		seen[col.Name] = col.IsNotNull
 		coltype[col.Name] = col.Type
-		tbl.Columns = append(tbl.Columns, col)
+		newCol := *col
+		tbl.Columns = append(tbl.Columns, &newCol)
 		return nil
 	}
 	for _, inheritTable := range stmt.Inherits {
@@ -315,8 +318,7 @@ func (c *Catalog) createTable(stmt *ast.CreateTableStmt) error {
 			return err
 		}
 		for _, col := range original.Columns {
-			newCol := *col // make a copy, so changes to the ReferTable don't propagate
-			if err := addColumn(&newCol); err != nil {
+			if err := addColumn(col); err != nil {
 				return err
 			}
 		}
