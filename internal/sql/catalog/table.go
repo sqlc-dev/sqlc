@@ -279,26 +279,36 @@ func (c *Catalog) createTable(stmt *ast.CreateTableStmt) error {
 	tbl := Table{Rel: stmt.Name, Comment: stmt.Comment}
 	coltype := make(map[string]ast.TypeName) // used to check for duplicate column names
 	seen := make(map[string]bool)            // used to check for duplicate column names
+	// addColumn appends col unless a column with that name was already added
+	// by INHERITS or LIKE. A duplicate is merged: it must have the same type,
+	// and the column is NOT NULL if any of its sources are. The column is
+	// copied, so merging NOT NULL later never changes the INHERITS parent or
+	// LIKE template it came from.
+	addColumn := func(col *Column) error {
+		if notNull, ok := seen[col.Name]; ok {
+			seen[col.Name] = notNull || col.IsNotNull
+			if a, ok := coltype[col.Name]; ok {
+				if !sameType(&a, &col.Type) {
+					return fmt.Errorf("column %q has a type conflict", col.Name)
+				}
+			}
+			return nil
+		}
+		seen[col.Name] = col.IsNotNull
+		coltype[col.Name] = col.Type
+		newCol := *col
+		tbl.Columns = append(tbl.Columns, &newCol)
+		return nil
+	}
 	for _, inheritTable := range stmt.Inherits {
 		t, _, err := schema.getTable(inheritTable)
 		if err != nil {
 			return err
 		}
-		// check and ignore duplicate columns
 		for _, col := range t.Columns {
-			if notNull, ok := seen[col.Name]; ok {
-				seen[col.Name] = notNull || col.IsNotNull
-				if a, ok := coltype[col.Name]; ok {
-					if !sameType(&a, &col.Type) {
-						return fmt.Errorf("column %q has a type conflict", col.Name)
-					}
-				}
-				continue
+			if err := addColumn(col); err != nil {
+				return err
 			}
-
-			seen[col.Name] = col.IsNotNull
-			coltype[col.Name] = col.Type
-			tbl.Columns = append(tbl.Columns, col)
 		}
 	}
 
@@ -308,8 +318,9 @@ func (c *Catalog) createTable(stmt *ast.CreateTableStmt) error {
 			return err
 		}
 		for _, col := range original.Columns {
-			newCol := *col // make a copy, so changes to the ReferTable don't propagate
-			tbl.Columns = append(tbl.Columns, &newCol)
+			if err := addColumn(col); err != nil {
+				return err
+			}
 		}
 	}
 
