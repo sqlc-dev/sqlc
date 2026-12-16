@@ -20,6 +20,7 @@ var psqlMetaCommand = regexp.MustCompile(`^\\[A-Za-z!?;][^\n]*$`)
 // dbmate:      -- migrate:down
 func RemoveRollbackStatements(contents string) string {
 	s := bufio.NewScanner(strings.NewReader(contents))
+	s.Buffer(nil, len(contents)+1)
 	var lines []string
 	for s.Scan() {
 		statement := strings.ToLower(s.Text())
@@ -45,6 +46,7 @@ func RemoveRollbackStatements(contents string) string {
 // pg_dump but are not valid SQL, so they must be removed before parsing.
 func RemovePsqlMetaCommands(contents string) string {
 	s := bufio.NewScanner(strings.NewReader(contents))
+	s.Buffer(nil, len(contents)+1)
 	var lines []string
 	for s.Scan() {
 		line := s.Text()
