@@ -980,13 +980,13 @@ func (c *cc) convertCreateQuery(n *chast.CreateQuery) ast.Node {
 	if n.Table != "" {
 		stmt := &ast.CreateTableStmt{
 			Name: &ast.TableName{
-				Name: identifier(n.Table),
+				Name: n.Table,
 			},
 			IfNotExists: n.IfNotExists,
 		}
 
 		if n.Database != "" {
-			stmt.Name.Schema = identifier(n.Database)
+			stmt.Name.Schema = n.Database
 		}
 
 		// Convert columns. A Nested column is what ClickHouse stores as
@@ -1304,10 +1304,10 @@ func (c *cc) convertDropQuery(n *chast.DropQuery) ast.Node {
 	// Handle DROP TABLE
 	if n.Table != "" {
 		tableName := &ast.TableName{
-			Name: identifier(n.Table),
+			Name: n.Table,
 		}
 		if n.Database != "" {
-			tableName.Schema = identifier(n.Database)
+			tableName.Schema = n.Database
 		}
 		return &ast.DropTableStmt{
 			IfExists: n.IfExists,
@@ -1335,13 +1335,13 @@ func (c *cc) convertDropQuery(n *chast.DropQuery) ast.Node {
 func (c *cc) convertAlterQuery(n *chast.AlterQuery) ast.Node {
 	alt := &ast.AlterTableStmt{
 		Table: &ast.TableName{
-			Name: identifier(n.Table),
+			Name: n.Table,
 		},
 		Cmds: &ast.List{},
 	}
 
 	if n.Database != "" {
-		alt.Table.Schema = identifier(n.Database)
+		alt.Table.Schema = n.Database
 	}
 
 	for _, cmd := range n.Commands {
