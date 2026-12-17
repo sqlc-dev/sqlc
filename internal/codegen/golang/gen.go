@@ -216,6 +216,10 @@ func generate(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, 
 		return nil, errors.New(":batch* commands are only supported by pgx")
 	}
 
+	if tctx.SQLDriver.IsPGX() && usesExecLastID(queries) {
+		return nil, errors.New(":execlastid is not supported by pgx")
+	}
+
 	funcMap := template.FuncMap{
 		"lowerTitle": sdk.LowerTitle,
 		"comment":    sdk.DoubleSlashComment,
@@ -345,6 +349,15 @@ func generate(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, 
 func usesCopyFrom(queries []Query) bool {
 	for _, q := range queries {
 		if q.Cmd == metadata.CmdCopyFrom {
+			return true
+		}
+	}
+	return false
+}
+
+func usesExecLastID(queries []Query) bool {
+	for _, q := range queries {
+		if q.Cmd == metadata.CmdExecLastId {
 			return true
 		}
 	}

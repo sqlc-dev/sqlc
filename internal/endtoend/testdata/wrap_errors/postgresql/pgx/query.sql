@@ -22,10 +22,6 @@ WHERE id = $1;
 DELETE FROM authors
 WHERE id = $1;
 
--- name: DeleteAuthorExecLastID :execlastid
-DELETE FROM authors
-WHERE id = $1;
-
 -- name: DeleteAuthorExecResult :execresult
 DELETE FROM authors
 WHERE id = $1;

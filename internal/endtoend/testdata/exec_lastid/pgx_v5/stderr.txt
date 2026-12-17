@@ -1,0 +1,2 @@
+# package querytest
+error generating code: :execlastid is not supported by pgx
