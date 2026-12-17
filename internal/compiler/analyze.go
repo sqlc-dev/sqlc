@@ -66,7 +66,7 @@ func convertColumn(c *analyzer.Column) *Column {
 }
 
 func mergeColumnOrigin(dst, src *Column) {
-	if dst == nil || src == nil {
+	if dst == nil || src == nil || dst.EmbedTable != nil {
 		return
 	}
 
