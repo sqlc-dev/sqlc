@@ -50,11 +50,6 @@ func (q *Queries) DeleteAuthorExec(ctx context.Context, id int64) error {
 	return nil
 }
 
-const deleteAuthorExecLastID = `-- name: DeleteAuthorExecLastID :execlastid
-DELETE FROM authors
-WHERE id = $1
-`
-
 const deleteAuthorExecResult = `-- name: DeleteAuthorExecResult :execresult
 DELETE FROM authors
 WHERE id = $1
