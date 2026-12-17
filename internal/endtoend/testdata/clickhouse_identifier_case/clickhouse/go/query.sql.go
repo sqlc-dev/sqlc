@@ -11,9 +11,9 @@ import (
 )
 
 const includedUsageSince = `-- name: IncludedUsageSince :one
-SELECT sum(plan_credits) AS credits_usd
+SELECT sum(TokenMetering.PlanCredits) AS credits_usd
 FROM TokenMetering
-WHERE team_id = {team_id:String} AND user_id = {user_id:String};
+WHERE TokenMetering.team_id = {team_id:String} AND TokenMetering.user_id = {user_id:String};
 `
 
 type IncludedUsageSinceParams struct {
@@ -29,10 +29,10 @@ func (q *Queries) IncludedUsageSince(ctx context.Context, arg IncludedUsageSince
 }
 
 const recordSearchUsage = `-- name: RecordSearchUsage :exec
-INSERT INTO TokenMetering (team_id, user_id, plan_credits, request_id, model)
-SELECT {team_id:String}, {user_id:String}, {plan_credits:Float64}, {request_id:UUID}, {model:String}
+INSERT INTO TokenMetering (team_id, user_id, PlanCredits, request_id, model)
+SELECT {team_id:String}, {user_id:String}, {PlanCredits:Float64}, {request_id:UUID}, {model:String}
 WHERE NOT EXISTS (
-    SELECT 1 FROM TokenMetering WHERE request_id = {request_id:UUID}
+    SELECT 1 FROM TokenMetering WHERE TokenMetering.request_id = {request_id:UUID}
 );
 `
 
@@ -48,9 +48,58 @@ func (q *Queries) RecordSearchUsage(ctx context.Context, arg RecordSearchUsagePa
 	_, err := q.db.ExecContext(ctx, recordSearchUsage,
 		sql.Named("team_id", arg.TeamID),
 		sql.Named("user_id", arg.UserID),
-		sql.Named("plan_credits", arg.PlanCredits),
+		sql.Named("PlanCredits", arg.PlanCredits),
 		sql.Named("request_id", arg.RequestID),
 		sql.Named("model", arg.Model),
 	)
+	return err
+}
+
+const teamUsage = `-- name: TeamUsage :many
+SELECT TokenMetering.team_id, TokenMetering.user_id, TokenMetering.PlanCredits, TokenMetering.request_id, TokenMetering.model FROM TokenMetering
+WHERE TokenMetering.team_id = {team_id:String};
+`
+
+func (q *Queries) TeamUsage(ctx context.Context, teamID string) ([]TokenMetering, error) {
+	rows, err := q.db.QueryContext(ctx, teamUsage, sql.Named("team_id", teamID))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TokenMetering
+	for rows.Next() {
+		var i TokenMetering
+		if err := rows.Scan(
+			&i.TeamID,
+			&i.UserID,
+			&i.PlanCredits,
+			&i.RequestID,
+			&i.Model,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateCredit = `-- name: UpdateCredit :exec
+UPDATE TokenMetering SET PlanCredits = {PlanCredits:Float64}
+WHERE TokenMetering.request_id = {request_id:UUID};
+`
+
+type UpdateCreditParams struct {
+	PlanCredits float64
+	RequestID   string
+}
+
+func (q *Queries) UpdateCredit(ctx context.Context, arg UpdateCreditParams) error {
+	_, err := q.db.ExecContext(ctx, updateCredit, sql.Named("PlanCredits", arg.PlanCredits), sql.Named("request_id", arg.RequestID))
 	return err
 }

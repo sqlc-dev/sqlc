@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS TokenMetering (
     team_id String,
     user_id String,
-    plan_credits Float64,
+    PlanCredits Float64,
     request_id UUID
 ) ENGINE = MergeTree ORDER BY request_id;
 

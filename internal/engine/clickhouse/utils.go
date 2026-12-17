@@ -18,7 +18,7 @@ func todo(n chast.Node) *ast.TODO {
 }
 
 func identifier(id string) string {
-	return strings.ToLower(id)
+	return id
 }
 
 func NewIdentifier(t string) *ast.String {
