@@ -241,5 +241,24 @@
         }
       }
     ]
+  },
+  {
+    "name": "ScaledScores",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "doubled",
+        "type": {
+          "name": "real"
+        }
+      },
+      {
+        "name": "half",
+        "type": {
+          "name": "real"
+        }
+      }
+    ],
+    "params": []
   }
 ]
