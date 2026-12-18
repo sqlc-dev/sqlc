@@ -53,9 +53,16 @@ func hasStarRef(cf *ast.ColumnRef) bool {
 // Return an error if column references are ambiguous
 // Return an error if column references don't exist
 func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, error) {
+	return c.outputColumnsWithOuter(qc, node, nil)
+}
+
+func (c *Compiler) outputColumnsWithOuter(qc *QueryCatalog, node ast.Node, outerTables []*Table) ([]*Column, error) {
 	tables, err := c.sourceTables(qc, node)
 	if err != nil {
 		return nil, err
+	}
+	if len(outerTables) > 0 {
+		tables = append(tables, outerTables...)
 	}
 
 	// Virtual tables for the OLD and NEW aliases available in a RETURNING
@@ -120,12 +127,75 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 		// For UNION queries, targets is empty and we need to look for the
 		// columns in Largs.
 		if isUnion {
-			return c.outputColumns(qc, n.Larg)
+			return c.outputColumnsWithOuter(qc, n.Larg, outerTables)
+		}
+
+		if len(targets.Items) == 0 && n.ValuesLists != nil && len(n.ValuesLists.Items) > 0 {
+			return c.outputValuesColumns(qc, n.ValuesLists, tables, rtables)
 		}
 	case *ast.UpdateStmt:
 		targets = n.ReturningList
 	}
 
+	cols, err := c.outputTargetColumns(qc, targets, tables, rtables)
+	if err != nil {
+		return nil, err
+	}
+
+	if n, ok := node.(*ast.SelectStmt); ok {
+		for _, col := range cols {
+			if !col.NotNull || col.Table == nil || col.skipTableRequiredCheck {
+				continue
+			}
+			for _, f := range n.FromClause.Items {
+				res := isTableRequired(f, col, tableRequired)
+				if res != tableNotFound {
+					col.NotNull = res == tableRequired
+					break
+				}
+			}
+		}
+	}
+
+	return cols, nil
+}
+
+func (c *Compiler) outputValuesColumns(qc *QueryCatalog, valuesLists *ast.List, tables, rtables []*Table) ([]*Column, error) {
+	var cols []*Column
+	for rowIdx, row := range valuesLists.Items {
+		rowList, ok := row.(*ast.List)
+		if !ok {
+			continue
+		}
+		rowTargets := &ast.List{Items: make([]ast.Node, len(rowList.Items))}
+		for i, expr := range rowList.Items {
+			name := fmt.Sprintf("column%d", i+1)
+			rowTargets.Items[i] = &ast.ResTarget{Name: &name, Val: expr}
+		}
+		rowCols, err := c.outputTargetColumns(qc, rowTargets, tables, rtables)
+		if err != nil {
+			return nil, err
+		}
+		if rowIdx == 0 {
+			cols = rowCols
+			continue
+		}
+		for i := 0; i < len(cols) && i < len(rowCols); i++ {
+			if cols[i].DataType == "any" && rowCols[i].DataType != "any" {
+				cols[i].DataType = rowCols[i].DataType
+				cols[i].Type = rowCols[i].Type
+				cols[i].Unsigned = rowCols[i].Unsigned
+				cols[i].IsArray = rowCols[i].IsArray
+				cols[i].ArrayDims = rowCols[i].ArrayDims
+				cols[i].Length = rowCols[i].Length
+			}
+			cols[i].NotNull = cols[i].NotNull && rowCols[i].NotNull
+		}
+	}
+	return cols, nil
+}
+
+func (c *Compiler) outputTargetColumns(qc *QueryCatalog, targets *ast.List, tables, rtables []*Table) ([]*Column, error) {
 	var cols []*Column
 
 	for _, target := range targets.Items {
@@ -401,21 +471,6 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 		}
 	}
 
-	if n, ok := node.(*ast.SelectStmt); ok {
-		for _, col := range cols {
-			if !col.NotNull || col.Table == nil || col.skipTableRequiredCheck {
-				continue
-			}
-			for _, f := range n.FromClause.Items {
-				res := isTableRequired(f, col, tableRequired)
-				if res != tableNotFound {
-					col.NotNull = res == tableRequired
-					break
-				}
-			}
-		}
-	}
-
 	return cols, nil
 }
 
@@ -610,7 +665,11 @@ func (c *Compiler) sourceTables(qc *QueryCatalog, node ast.Node) ([]*Table, erro
 			tables = append(tables, table)
 
 		case *ast.RangeSubselect:
-			cols, err := c.outputColumns(qc, n.Subquery)
+			var outer []*Table
+			if n.Lateral {
+				outer = tables
+			}
+			cols, err := c.outputColumnsWithOuter(qc, n.Subquery, outer)
 			if err != nil {
 				return nil, err
 			}
@@ -618,6 +677,7 @@ func (c *Compiler) sourceTables(qc *QueryCatalog, node ast.Node) ([]*Table, erro
 			var tableName string
 			if n.Alias != nil {
 				tableName = *n.Alias.Aliasname
+				applyAliasColnames(cols, n.Alias.Colnames)
 			}
 
 			tables = append(tables, &Table{
@@ -648,6 +708,15 @@ func (c *Compiler) sourceTables(qc *QueryCatalog, node ast.Node) ([]*Table, erro
 					Schema:  table.Rel.Schema,
 					Name:    *n.Alias.Aliasname,
 				}
+				if n.Alias.Colnames != nil && len(n.Alias.Colnames.Items) > 0 {
+					cols := make([]*Column, len(table.Columns))
+					for i, col := range table.Columns {
+						cp := *col
+						cols[i] = &cp
+					}
+					applyAliasColnames(cols, n.Alias.Colnames)
+					table.Columns = cols
+				}
 			}
 			tables = append(tables, table)
 
@@ -656,6 +725,20 @@ func (c *Compiler) sourceTables(qc *QueryCatalog, node ast.Node) ([]*Table, erro
 		}
 	}
 	return tables, nil
+}
+
+func applyAliasColnames(cols []*Column, colnames *ast.List) {
+	if colnames == nil {
+		return
+	}
+	for i, item := range colnames.Items {
+		if i >= len(cols) {
+			break
+		}
+		if s, ok := item.(*ast.String); ok && s.Str != "" {
+			cols[i].Name = s.Str
+		}
+	}
 }
 
 func outputColumnRefs(res *ast.ResTarget, tables []*Table, node *ast.ColumnRef) ([]*Column, error) {
