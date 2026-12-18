@@ -1,1 +1,11 @@
 {"name": "||", "left": "text", "right": "text", "result": "text"}
+{"name": "+", "left": "integer", "right": "real", "result": "real"}
+{"name": "+", "left": "real", "right": "integer", "result": "real"}
+{"name": "-", "left": "integer", "right": "real", "result": "real"}
+{"name": "-", "left": "real", "right": "integer", "result": "real"}
+{"name": "*", "left": "integer", "right": "real", "result": "real"}
+{"name": "*", "left": "real", "right": "integer", "result": "real"}
+{"name": "/", "left": "integer", "right": "real", "result": "real"}
+{"name": "/", "left": "real", "right": "integer", "result": "real"}
+{"name": "%", "left": "integer", "right": "real", "result": "real"}
+{"name": "%", "left": "real", "right": "integer", "result": "real"}
