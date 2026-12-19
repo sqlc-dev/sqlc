@@ -7,6 +7,7 @@ package querytest
 
 import (
 	"context"
+	"database/sql"
 )
 
 const coldCities = `-- name: ColdCities :many
@@ -29,6 +30,42 @@ func (q *Queries) ColdCities(ctx context.Context, tempLo int32) ([]string, error
 			return nil, err
 		}
 		items = append(items, city)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const temperaturesByCityCount = `-- name: TemperaturesByCityCount :many
+SELECT temp_lo
+FROM weather
+GROUP BY temp_lo
+HAVING COUNT(city) >= ?
+   AND ? > COUNT(DISTINCT city)
+`
+
+type TemperaturesByCityCountParams struct {
+	MinCount int64
+	MaxCount sql.NullInt64
+}
+
+func (q *Queries) TemperaturesByCityCount(ctx context.Context, arg TemperaturesByCityCountParams) ([]int32, error) {
+	rows, err := q.db.QueryContext(ctx, temperaturesByCityCount, arg.MinCount, arg.MaxCount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int32
+	for rows.Next() {
+		var temp_lo int32
+		if err := rows.Scan(&temp_lo); err != nil {
+			return nil, err
+		}
+		items = append(items, temp_lo)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
