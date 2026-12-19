@@ -33,6 +33,17 @@ func (c *Catalog) ListFuncsByName(rel *ast.FuncName) ([]Function, error) {
 }
 
 func (c *Catalog) ResolveFuncCall(call *ast.FuncCall) (*Function, error) {
+	funs, err := c.ResolveFuncCallCandidates(call)
+	if err != nil {
+		return nil, err
+	}
+	return &funs[0], nil
+}
+
+// ResolveFuncCallCandidates returns, in catalog order, every overload of the
+// called function that takes the call's number of arguments and the names of
+// its named arguments. ResolveFuncCall uses the first.
+func (c *Catalog) ResolveFuncCallCandidates(call *ast.FuncCall) ([]Function, error) {
 	// Do not validate unknown functions
 	funs, err := c.ListFuncsByName(call.Func)
 	if err != nil || len(funs) == 0 {
@@ -63,6 +74,7 @@ func (c *Catalog) ResolveFuncCall(call *ast.FuncCall) (*Function, error) {
 		}
 	}
 
+	var candidates []Function
 	for _, fun := range funs {
 		args := fun.InArgs()
 		var defaults int
@@ -107,7 +119,10 @@ func (c *Catalog) ResolveFuncCall(call *ast.FuncCall) (*Function, error) {
 			continue
 		}
 
-		return &fun, nil
+		candidates = append(candidates, fun)
+	}
+	if len(candidates) > 0 {
+		return candidates, nil
 	}
 
 	var sig []string
