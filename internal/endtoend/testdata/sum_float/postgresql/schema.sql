@@ -1,0 +1,6 @@
+CREATE TABLE foo (
+  length FLOAT NOT NULL,
+  count  INTEGER NOT NULL,
+  big    BIGINT NOT NULL,
+  price  NUMERIC NOT NULL
+);
