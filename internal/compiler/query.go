@@ -38,6 +38,13 @@ type Column struct {
 	Type       *ast.TypeName
 	EmbedTable *ast.TableName
 
+	// baseName survives intermediate subquery aliases. OriginalName
+	// identifies the column in the immediately enclosing relation.
+	baseName string
+
+	// CTEOrigin holds the catalog table and column behind a CTE projection.
+	CTEOrigin *Column
+
 	// TypeExpr is the type as the analysis core wrote it, with the
 	// arguments and nesting DataType and IsArray flatten away. It is unset
 	// on the legacy path.

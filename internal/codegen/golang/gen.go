@@ -110,11 +110,16 @@ func (t *tmplCtx) codegenQueryRetval(q Query) (string, error) {
 	}
 }
 
-func Generate(ctx context.Context, req *plugin.GenerateRequest) (*plugin.GenerateResponse, error) {
+type Generator struct {
+	ColumnOrigins map[*plugin.Column]*plugin.Column
+}
+
+func (g Generator) Generate(ctx context.Context, req *plugin.GenerateRequest) (*plugin.GenerateResponse, error) {
 	options, err := opts.Parse(req)
 	if err != nil {
 		return nil, err
 	}
+	options.ColumnOrigins = g.ColumnOrigins
 
 	if err := opts.ValidateOpts(options); err != nil {
 		return nil, err

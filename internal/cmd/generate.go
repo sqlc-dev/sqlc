@@ -343,7 +343,11 @@ func codegen(ctx context.Context, combo config.CombinedSettings, sql OutputPair,
 
 	case sql.Gen.Go != nil:
 		out = combo.Go.Out
-		handler = ext.HandleFunc(golang.Generate)
+		var gen golang.Generator
+		if len(sql.Gen.Go.Overrides) > 0 || combo.Global.Overrides.Go != nil {
+			gen.ColumnOrigins = goColumnOrigins(result, req)
+		}
+		handler = ext.HandleFunc(gen.Generate)
 		opts, err := json.Marshal(sql.Gen.Go)
 		if err != nil {
 			return "", nil, fmt.Errorf("opts marshal failed: %w", err)

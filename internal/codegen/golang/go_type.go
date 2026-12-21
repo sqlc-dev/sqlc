@@ -49,25 +49,36 @@ func goParamType(req *plugin.GenerateRequest, options *opts.Options, col *plugin
 	return goValueType(req, options, col, true)
 }
 
-func goValueType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool) string {
-	// Check if the column's type has been overridden
+func columnOverrideType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) string {
+	cname := col.Name
+	if col.OriginalName != "" {
+		cname = col.OriginalName
+	}
 	for _, override := range options.Overrides {
 		oride := override.ShimOverride
 
 		if oride.GoType.TypeName == "" {
 			continue
 		}
-		cname := col.Name
-		if col.OriginalName != "" {
-			cname = col.OriginalName
-		}
 		sameTable := override.Matches(col.Table, req.Catalog.DefaultSchema)
 		if oride.Column != "" && sdk.MatchString(oride.ColumnName, cname) && sameTable {
-			if col.IsSqlcSlice {
-				return "[]" + oride.GoType.TypeName
-			}
 			return oride.GoType.TypeName
 		}
+	}
+	return ""
+}
+
+func goValueType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool) string {
+	// An override on the CTE itself takes precedence over its source column.
+	override := columnOverrideType(req, options, col)
+	if origin := options.ColumnOrigins[col]; override == "" && origin != nil {
+		override = columnOverrideType(req, options, origin)
+	}
+	if override != "" {
+		if col.IsSqlcSlice {
+			return "[]" + override
+		}
+		return override
 	}
 	typ, complete := goInnerType(req, options, col, param)
 	if col.IsSqlcSlice {
