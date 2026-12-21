@@ -603,10 +603,25 @@ func translate(node *nodes.Node) (ast.Node, error) {
 
 	case *nodes.Node_CreateSchemaStmt:
 		n := inner.CreateSchemaStmt
-		return &ast.CreateSchemaStmt{
+		schemaStmt := &ast.CreateSchemaStmt{
 			Name:        makeString(n.Schemaname),
 			IfNotExists: n.IfNotExists,
-		}, nil
+			SchemaElts:  &ast.List{},
+		}
+		for _, v := range n.SchemaElts {
+			switch subInner := v.Node.(type) {
+			case *nodes.Node_CreateStmt:
+				n1 := subInner.CreateStmt
+				n1.Relation.Schemaname = n.Schemaname
+				m, err := translate(v)
+				if err != nil {
+					return nil, err
+				}
+				schemaStmt.SchemaElts.Items = append(schemaStmt.SchemaElts.Items, m)
+			}
+		}
+
+		return schemaStmt, nil
 
 	case *nodes.Node_DropStmt:
 		n := inner.DropStmt

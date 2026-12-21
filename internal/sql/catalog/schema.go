@@ -110,6 +110,19 @@ func (c *Catalog) createSchema(stmt *ast.CreateSchemaStmt) error {
 		}
 	}
 	c.Schemas = append(c.Schemas, &Schema{Name: *stmt.Name})
+
+	if stmt.SchemaElts == nil {
+		return nil
+	}
+
+	for _, v := range stmt.SchemaElts.Items {
+		switch inner := v.(type) {
+		case *ast.CreateTableStmt:
+			if err := c.createTable(inner); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
