@@ -36,8 +36,12 @@ type Thing struct {
 	Grid   duckdb.Composite[[][]int32]
 	Vi     *big.Int
 	F4     sql.NullFloat64
-	Points duckdb.Composite[[]map[string]any]
+	Points duckdb.Composite[[]*ThingPoint]
 	Lists  *duckdb.Map
 	Body   sql.NullString
 	N      *duckdb.Decimal
+}
+
+type ThingPoint struct {
+	A *int32 `mapstructure:"a"`
 }

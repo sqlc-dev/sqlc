@@ -1,0 +1,11 @@
+version: "2"
+sql:
+  - engine: "duckdb"
+    schema: "schema.sql"
+    queries: "query.sql"
+    gen:
+      go:
+        package: "exportedqueries"
+        out: "go"
+        sql_package: "database/sql"
+        emit_exported_queries: true

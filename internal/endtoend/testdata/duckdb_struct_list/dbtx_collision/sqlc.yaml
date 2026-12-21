@@ -1,0 +1,15 @@
+version: "2"
+sql:
+  - engine: "duckdb"
+    schema: "schema.sql"
+    queries: "query.sql"
+    gen:
+      go:
+        package: "dbtxcollision"
+        out: "go"
+        sql_package: "database/sql"
+        emit_interface: true
+        emit_prepared_queries: true
+        rename:
+          db_record: "DB"
+          connections: "TX"

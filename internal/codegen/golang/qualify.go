@@ -2,13 +2,7 @@ package golang
 
 import "strings"
 
-// stripQualifier removes a leading slice/pointer prefix and the given
-// `pkg.` qualifier from a Go type expression. When the qualifier is empty
-// or absent from the type, the input is returned unchanged.
-func stripQualifier(t, qualifier string) string {
-	if qualifier == "" {
-		return t
-	}
+func transformType(t string, leaf func(string) string) string {
 	var prefix strings.Builder
 	rest := t
 	for {
@@ -24,10 +18,31 @@ func stripQualifier(t, qualifier string) string {
 		}
 		break
 	}
-	if strings.HasPrefix(rest, qualifier) {
-		return prefix.String() + rest[len(qualifier):]
+	if key, val, ok := splitMapType(rest); ok {
+		return prefix.String() + "map[" + transformType(key, leaf) + "]" + transformType(val, leaf)
 	}
-	return t
+	if typ, args, ok := splitGenericType(rest); ok {
+		typ = leaf(typ)
+		transformed := make([]string, len(args))
+		for i, arg := range args {
+			transformed[i] = transformType(arg, leaf)
+		}
+		return prefix.String() + typ + "[" + strings.Join(transformed, ", ") + "]"
+	}
+	return prefix.String() + leaf(rest)
+}
+
+// stripQualifier removes a leading slice/pointer prefix and the given
+// `pkg.` qualifier from a Go type expression, including inside map and
+// generic type arguments. When the qualifier is empty or absent from the
+// type, the input is returned unchanged.
+func stripQualifier(t, qualifier string) string {
+	if qualifier == "" || t == "" {
+		return t
+	}
+	return transformType(t, func(name string) string {
+		return strings.TrimPrefix(name, qualifier)
+	})
 }
 
 // modelTypeSet is the set of Go type names that live in the models file.
@@ -50,30 +65,17 @@ func buildModelTypeSet(enums []Enum, structs []Struct) modelTypeSet {
 }
 
 // qualifyType prefixes a Go type expression with `qualifier` when the bare
-// type name belongs to `models`. Slice and pointer prefixes are preserved.
-// When qualifier is empty (i.e. models live in the queries package), the
-// input is returned unchanged.
+// type name belongs to `models`. Slice, pointer, map and generic type
+// arguments are qualified recursively. When qualifier is empty (i.e. models
+// live in the queries package), the input is returned unchanged.
 func qualifyType(t string, models modelTypeSet, qualifier string) string {
 	if qualifier == "" || t == "" || len(models) == 0 {
 		return t
 	}
-	var prefix strings.Builder
-	rest := t
-	for {
-		if strings.HasPrefix(rest, "[]") {
-			prefix.WriteString("[]")
-			rest = rest[2:]
-			continue
+	return transformType(t, func(name string) string {
+		if _, ok := models[name]; ok {
+			return qualifier + name
 		}
-		if strings.HasPrefix(rest, "*") {
-			prefix.WriteString("*")
-			rest = rest[1:]
-			continue
-		}
-		break
-	}
-	if _, ok := models[rest]; ok {
-		return prefix.String() + qualifier + rest
-	}
-	return t
+		return name
+	})
 }

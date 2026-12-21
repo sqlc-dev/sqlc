@@ -374,6 +374,13 @@ func (i *importer) queryImports(filename string) fileImports {
 					return true
 				}
 			}
+			for _, extra := range q.ExtraStructs {
+				for _, f := range extra.Fields {
+					if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+						return true
+					}
+				}
+			}
 			// Check the fields of the argument struct if it's emitted
 			if q.Arg.EmitStruct() {
 				for _, f := range q.Arg.Struct.Fields {
@@ -519,6 +526,13 @@ func (i *importer) batchImports() fileImports {
 				}
 				if hasPrefixIgnoringSliceAndPointerPrefix(q.Ret.Type(), name) {
 					return true
+				}
+			}
+			for _, extra := range q.ExtraStructs {
+				for _, f := range extra.Fields {
+					if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+						return true
+					}
 				}
 			}
 			if q.Arg.EmitStruct() {

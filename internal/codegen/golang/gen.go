@@ -124,8 +124,8 @@ func Generate(ctx context.Context, req *plugin.GenerateRequest) (*plugin.Generat
 	}
 
 	enums := buildEnums(req, options)
-	structs := buildStructs(req, options)
-	queries, err := buildQueries(req, options, enums, structs)
+	structs, tableCols := buildStructs(req, options, enums)
+	queries, err := buildQueries(req, options, enums, structs, tableCols)
 	if err != nil {
 		return nil, err
 	}
@@ -153,6 +153,14 @@ func validate(options *opts.Options, enums []Enum, structs []Struct, queries []Q
 			return fmt.Errorf("struct name conflicts with enum name: %s", struckt.Name)
 		}
 		structNames[struckt.Name] = struct{}{}
+	}
+	for _, query := range queries {
+		for _, extra := range query.ExtraStructs {
+			if _, ok := enumNames[extra.Name]; ok {
+				return fmt.Errorf("struct name conflicts with enum name: %s", extra.Name)
+			}
+			structNames[extra.Name] = struct{}{}
+		}
 	}
 	if !options.EmitExportedQueries {
 		return nil
@@ -378,13 +386,7 @@ func filterUnusedStructs(enums []Enum, structs []Struct, queries []Query, qualif
 	keepTypes := make(map[string]struct{})
 
 	keep := func(t string) {
-		keepTypes[t] = struct{}{}
-		// Also store the bare type name so that lookups against
-		// bare struct/enum names match even when types have been
-		// qualified with the models package prefix (e.g. "model.User").
-		if bare := stripQualifier(t, qualifier); bare != t {
-			keepTypes[bare] = struct{}{}
-		}
+		collectTypeNames(t, qualifier, keepTypes)
 	}
 
 	for _, query := range queries {
@@ -400,11 +402,38 @@ func filterUnusedStructs(enums []Enum, structs []Struct, queries []Query, qualif
 			keep(query.Ret.Type())
 			if query.Ret.IsStruct() {
 				for _, field := range query.Ret.Struct.Fields {
-					keep(strings.TrimPrefix(field.Type, "[]"))
+					keep(field.Type)
 					for _, embedField := range field.EmbedFields {
 						keep(embedField.Type)
 					}
 				}
+			}
+		}
+		for _, extra := range query.ExtraStructs {
+			for _, field := range extra.Fields {
+				keep(field.Type)
+			}
+		}
+	}
+
+	structByName := make(map[string]Struct, len(structs))
+	for _, st := range structs {
+		structByName[st.Name] = st
+	}
+	visitedStructs := make(map[string]struct{}, len(structs))
+	for changed := true; changed; {
+		changed = false
+		for name, st := range structByName {
+			if _, ok := keepTypes[name]; !ok {
+				continue
+			}
+			if _, seen := visitedStructs[name]; seen {
+				continue
+			}
+			visitedStructs[name] = struct{}{}
+			changed = true
+			for _, field := range st.Fields {
+				keep(field.Type)
 			}
 		}
 	}
@@ -427,4 +456,25 @@ func filterUnusedStructs(enums []Enum, structs []Struct, queries []Query, qualif
 	}
 
 	return keepEnums, keepStructs
+}
+
+func collectTypeNames(t, qualifier string, out map[string]struct{}) {
+	if t == "" {
+		return
+	}
+	out[t] = struct{}{}
+	bare := stripQualifier(t, qualifier)
+	out[bare] = struct{}{}
+	trimmed := trimSliceAndPointerPrefix(bare)
+	out[trimmed] = struct{}{}
+	if key, val, ok := splitMapType(trimmed); ok {
+		collectTypeNames(key, qualifier, out)
+		collectTypeNames(val, qualifier, out)
+		return
+	}
+	if _, args, ok := splitGenericType(trimmed); ok {
+		for _, arg := range args {
+			collectTypeNames(arg, qualifier, out)
+		}
+	}
 }
