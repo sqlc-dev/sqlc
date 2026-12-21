@@ -1,3 +1,3 @@
 CREATE SCHEMA s
-  CREATE TABLE a (id int NOT NULL)
+  CREATE TABLE a (id int PRIMARY KEY)
   CREATE TABLE b (id int NOT NULL, a_id int NOT NULL REFERENCES a(id));
