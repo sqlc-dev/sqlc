@@ -1827,6 +1827,7 @@ func convertInsertStmt(n *pg.InsertStmt) *ast.InsertStmt {
 		Relation:          convertRangeVar(n.Relation),
 		Cols:              convertSlice(n.Cols),
 		SelectStmt:        convertNode(n.SelectStmt),
+		DefaultValues:     n.SelectStmt == nil,
 		OnConflictClause:  convertOnConflictClause(n.OnConflictClause),
 		ReturningList:     convertSlice(n.ReturningClause.GetExprs()),
 		ReturningOldAlias: oldAlias,
