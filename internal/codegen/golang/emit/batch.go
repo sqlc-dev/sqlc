@@ -1,4 +1,4 @@
-package golang
+package emit
 
 import (
 	"go/token"
@@ -7,8 +7,8 @@ import (
 	"github.com/sqlc-dev/sqlc/internal/metadata"
 )
 
-// batchFile builds the file with the :batch* queries, which only pgx supports.
-func (g *generator) batchFile(name string) *goast.File {
+// BatchFile builds the file with the :batch* queries, which only pgx supports.
+func (g *Generator) BatchFile(name string) *goast.File {
 	f := g.file(g.Options.Package, name)
 	f.Decls = append(f.Decls, &goast.ValueDecl{
 		Tok:     token.VAR,
@@ -38,7 +38,7 @@ func batchResults(q Query) string {
 	return q.MethodName + "BatchResults"
 }
 
-func (g *generator) batchDecls(q Query) []goast.Decl {
+func (g *Generator) batchDecls(q Query) []goast.Decl {
 	decls := []goast.Decl{
 		sqlConst(q),
 		&goast.TypeDecl{Name: batchResults(q), Type: &goast.StructType{Fields: []*goast.Field{
@@ -145,7 +145,7 @@ func batchExec(q Query) goast.Decl {
 	)
 }
 
-func (g *generator) batchQuery(q Query) goast.Decl {
+func (g *Generator) batchQuery(q Query) goast.Decl {
 	readRows := &goast.FuncLit{Type: goast.Signature(nil, "error"), Body: []goast.Stmt{
 		goast.Define("rows, err", goast.Call("b.br.Query")),
 		ifErr(goast.Name("err")),

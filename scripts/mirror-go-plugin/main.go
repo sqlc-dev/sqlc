@@ -39,6 +39,10 @@ func main() {
 			[]byte(`"github.com/sqlc-dev/sqlc-gen-go/internal/opts"`))
 
 		contents = bytes.ReplaceAll(contents,
+			[]byte(`"github.com/sqlc-dev/sqlc/internal/codegen/golang/emit"`),
+			[]byte(`"github.com/sqlc-dev/sqlc-gen-go/internal/emit"`))
+
+		contents = bytes.ReplaceAll(contents,
 			[]byte(`"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"`),
 			[]byte(`"github.com/sqlc-dev/sqlc-gen-go/internal/goast"`))
 

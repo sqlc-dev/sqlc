@@ -118,14 +118,3 @@ func goInnerType(req *plugin.GenerateRequest, options *opts.Options, col *plugin
 		return goast.Name("any"), false
 	}
 }
-
-// isSlice reports whether t is a slice other than []byte, which stands for a
-// single value.
-func isSlice(t goast.Expr) bool {
-	slice, ok := t.(*goast.ArrayType)
-	if !ok || slice.Len != nil {
-		return false
-	}
-	elem, ok := slice.Elem.(*goast.Ident)
-	return !ok || elem.Name != "byte"
-}

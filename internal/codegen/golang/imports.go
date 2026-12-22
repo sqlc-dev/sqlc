@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/emit"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
 	"github.com/sqlc-dev/sqlc/internal/metadata"
@@ -65,9 +66,9 @@ func mergeImports(imps ...fileImports) [][]ImportSpec {
 type importer struct {
 	Options *opts.Options
 	Engine  string
-	Queries []Query
-	Enums   []Enum
-	Structs []Struct
+	Queries []emit.Query
+	Enums   []emit.Enum
+	Structs []emit.Struct
 }
 
 func (i *importer) usesType(typ string) bool {
@@ -186,7 +187,7 @@ var pqtypeTypes = map[string]struct{}{
 	"pqtype.NullRawMessage": {},
 }
 
-func buildImports(options *opts.Options, engine string, queries []Query, uses func(string) bool) (map[string]struct{}, map[ImportSpec]struct{}) {
+func buildImports(options *opts.Options, engine string, queries []emit.Query, uses func(string) bool) (map[string]struct{}, map[ImportSpec]struct{}) {
 	pkg := make(map[ImportSpec]struct{})
 	std := make(map[string]struct{})
 
@@ -298,8 +299,8 @@ func buildImports(options *opts.Options, engine string, queries []Query, uses fu
 func (i *importer) interfaceImports() fileImports {
 	std, pkg := buildImports(i.Options, i.Engine, i.Queries, func(name string) bool {
 		for _, q := range i.Queries {
-			if q.hasRetType() {
-				if usesBatch([]Query{q}) {
+			if q.HasRetType() {
+				if usesBatch([]emit.Query{q}) {
 					continue
 				}
 				if typeUses(q.Ret.Type(), name) {
@@ -346,10 +347,10 @@ func sortedImports(std map[string]struct{}, pkg map[ImportSpec]struct{}) fileImp
 }
 
 func (i *importer) queryImports(filename string) fileImports {
-	var gq []Query
+	var gq []emit.Query
 	anyNonCopyFrom := false
 	for _, query := range i.Queries {
-		if usesBatch([]Query{query}) {
+		if usesBatch([]emit.Query{query}) {
 			continue
 		}
 		if query.SourceName == filename {
@@ -362,7 +363,7 @@ func (i *importer) queryImports(filename string) fileImports {
 
 	std, pkg := buildImports(i.Options, i.Engine, gq, func(name string) bool {
 		for _, q := range gq {
-			if q.hasRetType() {
+			if q.HasRetType() {
 				if q.Ret.EmitStruct() {
 					for _, f := range q.Ret.Struct.Fields {
 						if typeUses(f.Type, name) {
@@ -394,33 +395,33 @@ func (i *importer) queryImports(filename string) fileImports {
 
 	sliceScan := func() bool {
 		for _, q := range gq {
-			if q.hasRetType() {
+			if q.HasRetType() {
 				if q.Ret.IsStruct() {
 					for _, f := range q.Ret.Struct.Fields {
-						if isSlice(f.Type) {
+						if emit.IsSlice(f.Type) {
 							return true
 						}
 						for _, embed := range f.EmbedFields {
-							if isSlice(embed.Type) {
+							if emit.IsSlice(embed.Type) {
 								return true
 							}
 						}
 					}
 				} else {
-					if isSlice(q.Ret.Type()) {
+					if emit.IsSlice(q.Ret.Type()) {
 						return true
 					}
 				}
 			}
-			if !q.Arg.isEmpty() {
+			if !q.Arg.IsEmpty() {
 				if q.Arg.IsStruct() {
 					for _, f := range q.Arg.Struct.Fields {
-						if isSlice(f.Type) && !f.HasSqlcSlice() {
+						if emit.IsSlice(f.Type) && !f.HasSqlcSlice() {
 							return true
 						}
 					}
 				} else {
-					if isSlice(q.Arg.Type()) && !q.Arg.HasSqlcSlices() {
+					if emit.IsSlice(q.Arg.Type()) && !q.Arg.HasSqlcSlices() {
 						return true
 					}
 				}
@@ -441,7 +442,7 @@ func (i *importer) queryImports(filename string) fileImports {
 
 	// A query bound by name passes sql.Named arguments.
 	for _, q := range gq {
-		if q.Arg.NamedArgs && !q.Arg.isEmpty() {
+		if q.Arg.NamedArgs && !q.Arg.IsEmpty() {
 			std["database/sql"] = struct{}{}
 		}
 	}
@@ -466,7 +467,7 @@ func (i *importer) queryImports(filename string) fileImports {
 }
 
 func (i *importer) copyfromImports() fileImports {
-	copyFromQueries := make([]Query, 0, len(i.Queries))
+	copyFromQueries := make([]emit.Query, 0, len(i.Queries))
 	for _, q := range i.Queries {
 		if q.Cmd == metadata.CmdCopyFrom {
 			copyFromQueries = append(copyFromQueries, q)
@@ -474,12 +475,12 @@ func (i *importer) copyfromImports() fileImports {
 	}
 	std, pkg := buildImports(i.Options, i.Engine, copyFromQueries, func(name string) bool {
 		for _, q := range copyFromQueries {
-			if q.hasRetType() {
+			if q.HasRetType() {
 				if strings.HasPrefix(goast.String(q.Ret.Type()), name) {
 					return true
 				}
 			}
-			if !q.Arg.isEmpty() {
+			if !q.Arg.IsEmpty() {
 				if strings.HasPrefix(goast.String(q.Arg.Type()), name) {
 					return true
 				}
@@ -501,15 +502,15 @@ func (i *importer) copyfromImports() fileImports {
 }
 
 func (i *importer) batchImports() fileImports {
-	batchQueries := make([]Query, 0, len(i.Queries))
+	batchQueries := make([]emit.Query, 0, len(i.Queries))
 	for _, q := range i.Queries {
-		if usesBatch([]Query{q}) {
+		if usesBatch([]emit.Query{q}) {
 			batchQueries = append(batchQueries, q)
 		}
 	}
 	std, pkg := buildImports(i.Options, i.Engine, batchQueries, func(name string) bool {
 		for _, q := range batchQueries {
-			if q.hasRetType() {
+			if q.HasRetType() {
 				if q.Ret.EmitStruct() {
 					for _, f := range q.Ret.Struct.Fields {
 						if typeUses(f.Type, name) {
@@ -645,7 +646,7 @@ func splitMapType(s string) (string, string, bool) {
 	return "", "", false
 }
 
-func replaceConflictedArg(imports [][]ImportSpec, queries []Query) []Query {
+func replaceConflictedArg(imports [][]ImportSpec, queries []emit.Query) []emit.Query {
 	m := make(map[string]struct{})
 	for _, is := range imports {
 		for _, i := range is {
@@ -654,7 +655,7 @@ func replaceConflictedArg(imports [][]ImportSpec, queries []Query) []Query {
 		}
 	}
 
-	replacedQueries := make([]Query, 0, len(queries))
+	replacedQueries := make([]emit.Query, 0, len(queries))
 	for _, query := range queries {
 		if _, exist := m[query.Arg.Name]; exist {
 			query.Arg.Name = toCamelCase(fmt.Sprintf("arg_%s", query.Arg.Name))

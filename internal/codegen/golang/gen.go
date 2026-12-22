@@ -7,26 +7,12 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/emit"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
 	"github.com/sqlc-dev/sqlc/internal/metadata"
 	"github.com/sqlc-dev/sqlc/internal/plugin"
 )
-
-// generator builds the syntax tree of each generated file. It holds what the
-// files have in common; the methods that build them are in the emit_*.go
-// files.
-type generator struct {
-	Options     *opts.Options
-	SQLDriver   opts.SQLDriver
-	Enums       []Enum
-	Structs     []Struct
-	Queries     []Query
-	SqlcVersion string
-
-	UsesCopyFrom bool
-	UsesBatch    bool
-}
 
 func Generate(ctx context.Context, req *plugin.GenerateRequest) (*plugin.GenerateResponse, error) {
 	options, err := opts.Parse(req)
@@ -59,7 +45,7 @@ func Generate(ctx context.Context, req *plugin.GenerateRequest) (*plugin.Generat
 	return generate(req, options, enums, structs, queries)
 }
 
-func validate(options *opts.Options, enums []Enum, structs []Struct, queries []Query) error {
+func validate(options *opts.Options, enums []emit.Enum, structs []emit.Struct, queries []emit.Query) error {
 	enumNames := make(map[string]struct{})
 	for _, enum := range enums {
 		enumNames[enum.Name] = struct{}{}
@@ -86,7 +72,7 @@ func validate(options *opts.Options, enums []Enum, structs []Struct, queries []Q
 	return nil
 }
 
-func generate(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, structs []Struct, queries []Query) (*plugin.GenerateResponse, error) {
+func generate(req *plugin.GenerateRequest, options *opts.Options, enums []emit.Enum, structs []emit.Struct, queries []emit.Query) (*plugin.GenerateResponse, error) {
 	i := &importer{
 		Options: options,
 		Engine:  req.Settings.Engine,
@@ -95,7 +81,7 @@ func generate(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, 
 		Structs: structs,
 	}
 
-	g := &generator{
+	g := &emit.Generator{
 		Options:      options,
 		SQLDriver:    parseDriver(options.SqlPackage),
 		Enums:        enums,
@@ -164,26 +150,26 @@ func generate(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, 
 		batchFileName = options.OutputBatchFileName
 	}
 
-	if err := execute(dbFileName, "", g.dbFile); err != nil {
+	if err := execute(dbFileName, "", g.DBFile); err != nil {
 		return nil, err
 	}
 	if options.ModelsEmitEnabled() {
-		if err := execute(modelsFileName, "", g.modelsFile); err != nil {
+		if err := execute(modelsFileName, "", g.ModelsFile); err != nil {
 			return nil, err
 		}
 	}
 	if options.EmitInterface {
-		if err := execute(querierFileName, "", g.querierFile); err != nil {
+		if err := execute(querierFileName, "", g.QuerierFile); err != nil {
 			return nil, err
 		}
 	}
 	if g.UsesCopyFrom {
-		if err := execute(copyfromFileName, "", g.copyfromFile); err != nil {
+		if err := execute(copyfromFileName, "", g.CopyFromFile); err != nil {
 			return nil, err
 		}
 	}
 	if g.UsesBatch {
-		if err := execute(batchFileName, "", g.batchFile); err != nil {
+		if err := execute(batchFileName, "", g.BatchFile); err != nil {
 			return nil, err
 		}
 	}
@@ -194,7 +180,7 @@ func generate(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, 
 	}
 
 	for source := range files {
-		if err := execute(source, options.OutputFilesSuffix, g.queryFile); err != nil {
+		if err := execute(source, options.OutputFilesSuffix, g.QueryFile); err != nil {
 			return nil, err
 		}
 	}
@@ -210,7 +196,7 @@ func generate(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, 
 	return &resp, nil
 }
 
-func usesCopyFrom(queries []Query) bool {
+func usesCopyFrom(queries []emit.Query) bool {
 	for _, q := range queries {
 		if q.Cmd == metadata.CmdCopyFrom {
 			return true
@@ -219,7 +205,7 @@ func usesCopyFrom(queries []Query) bool {
 	return false
 }
 
-func usesBatch(queries []Query) bool {
+func usesBatch(queries []emit.Query) bool {
 	for _, q := range queries {
 		if slices.Contains([]string{metadata.CmdBatchExec, metadata.CmdBatchMany, metadata.CmdBatchOne}, q.Cmd) {
 			return true
@@ -228,7 +214,7 @@ func usesBatch(queries []Query) bool {
 	return false
 }
 
-func checkNoTimesForMySQLCopyFrom(queries []Query) error {
+func checkNoTimesForMySQLCopyFrom(queries []emit.Query) error {
 	for _, q := range queries {
 		if q.Cmd != metadata.CmdCopyFrom {
 			continue
@@ -242,7 +228,7 @@ func checkNoTimesForMySQLCopyFrom(queries []Query) error {
 	return nil
 }
 
-func filterUnusedStructs(enums []Enum, structs []Struct, queries []Query, qualifier string) ([]Enum, []Struct) {
+func filterUnusedStructs(enums []emit.Enum, structs []emit.Struct, queries []emit.Query, qualifier string) ([]emit.Enum, []emit.Struct) {
 	keepTypes := make(map[string]struct{})
 
 	keep := func(t goast.Expr) {
@@ -254,7 +240,7 @@ func filterUnusedStructs(enums []Enum, structs []Struct, queries []Query, qualif
 	}
 
 	for _, query := range queries {
-		if !query.Arg.isEmpty() {
+		if !query.Arg.IsEmpty() {
 			keep(query.Arg.Type())
 			if query.Arg.IsStruct() {
 				for _, field := range query.Arg.Struct.Fields {
@@ -262,7 +248,7 @@ func filterUnusedStructs(enums []Enum, structs []Struct, queries []Query, qualif
 				}
 			}
 		}
-		if query.hasRetType() {
+		if query.HasRetType() {
 			keep(query.Ret.Type())
 			if query.Ret.IsStruct() {
 				for _, field := range query.Ret.Struct.Fields {
@@ -279,7 +265,7 @@ func filterUnusedStructs(enums []Enum, structs []Struct, queries []Query, qualif
 		}
 	}
 
-	keepEnums := make([]Enum, 0, len(enums))
+	keepEnums := make([]emit.Enum, 0, len(enums))
 	for _, enum := range enums {
 		_, keep := keepTypes[enum.Name]
 		_, keepNull := keepTypes["Null"+enum.Name]
@@ -289,7 +275,7 @@ func filterUnusedStructs(enums []Enum, structs []Struct, queries []Query, qualif
 		}
 	}
 
-	keepStructs := make([]Struct, 0, len(structs))
+	keepStructs := make([]emit.Struct, 0, len(structs))
 	for _, st := range structs {
 		if _, ok := keepTypes[st.Name]; ok {
 			keepStructs = append(keepStructs, st)

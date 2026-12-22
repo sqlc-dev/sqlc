@@ -3,47 +3,10 @@ package golang
 import (
 	"fmt"
 	"regexp"
-	"sort"
 	"strings"
 
-	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
-	"github.com/sqlc-dev/sqlc/internal/plugin"
 )
-
-type Field struct {
-	Name   string // CamelCased name for Go
-	DBName string // Name as used in the DB
-	// ParamName is the name of the placeholder a parameter is bound by,
-	// when the query names it; empty otherwise and for row fields.
-	ParamName string
-	Type      goast.Expr
-	Tags      map[string]string
-	Comment   string
-	Column    *plugin.Column
-	// EmbedFields contains the embedded fields that require scanning.
-	EmbedFields []Field
-}
-
-func (gf Field) Tag() string {
-	return TagsToString(gf.Tags)
-}
-
-func (gf Field) HasSqlcSlice() bool {
-	return gf.Column.IsSqlcSlice
-}
-
-func TagsToString(tags map[string]string) string {
-	if len(tags) == 0 {
-		return ""
-	}
-	tagParts := make([]string, 0, len(tags))
-	for key, val := range tags {
-		tagParts = append(tagParts, fmt.Sprintf("%s:%q", key, val))
-	}
-	sort.Strings(tagParts)
-	return strings.Join(tagParts, " ")
-}
 
 func JSONTagName(name string, options *opts.Options) string {
 	style := options.JsonTagsCaseStyle
@@ -136,12 +99,4 @@ func toJsonCamelCase(name string, idUppercase bool) string {
 		}
 	}
 	return out.String()
-}
-
-func toLowerCase(str string) string {
-	if str == "" {
-		return ""
-	}
-
-	return strings.ToLower(str[:1]) + str[1:]
 }

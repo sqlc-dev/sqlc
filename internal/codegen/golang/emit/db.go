@@ -1,4 +1,4 @@
-package golang
+package emit
 
 import (
 	"go/token"
@@ -6,8 +6,8 @@ import (
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 )
 
-// dbFile builds the file with the DBTX interface and the Queries struct.
-func (g *generator) dbFile(string) *goast.File {
+// DBFile builds the file with the DBTX interface and the Queries struct.
+func (g *Generator) DBFile(string) *goast.File {
 	f := g.file(g.Options.Package, "")
 	f.Decls = append(f.Decls, g.dbtxInterface(), g.newFunc())
 	if g.emitPrepared() {
@@ -28,11 +28,11 @@ func (g *generator) dbFile(string) *goast.File {
 
 // emitPrepared reports whether queries go through prepared statements, which
 // is only supported for database/sql.
-func (g *generator) emitPrepared() bool {
+func (g *Generator) emitPrepared() bool {
 	return g.Options.EmitPreparedQueries && !g.SQLDriver.IsPGX()
 }
 
-func (g *generator) dbtxInterface() goast.Decl {
+func (g *Generator) dbtxInterface() goast.Decl {
 	query := goast.Params("", "context.Context", "", "string", "", "...any")
 	dbtx := &goast.InterfaceType{}
 	add := func(name string, typ *goast.FuncType) {
@@ -62,7 +62,7 @@ func (g *generator) dbtxInterface() goast.Decl {
 	return &goast.TypeDecl{Name: "DBTX", Type: dbtx}
 }
 
-func (g *generator) newFunc() goast.Decl {
+func (g *Generator) newFunc() goast.Decl {
 	var params []*goast.Param
 	queries := &goast.CompositeLit{Type: goast.Name("Queries")}
 	if !g.Options.EmitMethodsWithDbArgument {
@@ -76,7 +76,7 @@ func (g *generator) newFunc() goast.Decl {
 	}
 }
 
-func (g *generator) queriesStruct() goast.Decl {
+func (g *Generator) queriesStruct() goast.Decl {
 	queries := &goast.StructType{}
 	add := func(name, typ string) {
 		queries.Fields = append(queries.Fields, &goast.Field{Name: name, Type: goast.Type(typ)})
@@ -93,7 +93,7 @@ func (g *generator) queriesStruct() goast.Decl {
 	return &goast.TypeDecl{Name: "Queries", Type: queries}
 }
 
-func (g *generator) withTxMethod() goast.Decl {
+func (g *Generator) withTxMethod() goast.Decl {
 	tx := "*sql.Tx"
 	if g.SQLDriver.IsPGX() {
 		tx = "pgx.Tx"
@@ -115,7 +115,7 @@ func (g *generator) withTxMethod() goast.Decl {
 }
 
 // prepareFunc builds Prepare, which prepares every query's statement.
-func (g *generator) prepareFunc() goast.Decl {
+func (g *Generator) prepareFunc() goast.Decl {
 	body := []goast.Stmt{
 		goast.Define("q", &goast.CompositeLit{
 			Type: goast.Name("Queries"),
@@ -144,7 +144,7 @@ func (g *generator) prepareFunc() goast.Decl {
 }
 
 // closeMethod builds Close, which closes every query's statement.
-func (g *generator) closeMethod() goast.Decl {
+func (g *Generator) closeMethod() goast.Decl {
 	body := []goast.Stmt{goast.Var("err", goast.Name("error"), nil)}
 	for _, q := range g.Queries {
 		body = append(body, goast.If(notNil(preparedStmt(q)), &goast.IfStmt{

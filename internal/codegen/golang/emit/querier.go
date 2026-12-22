@@ -1,12 +1,12 @@
-package golang
+package emit
 
 import (
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/metadata"
 )
 
-// querierFile builds the file with the Querier interface.
-func (g *generator) querierFile(string) *goast.File {
+// QuerierFile builds the file with the Querier interface.
+func (g *Generator) QuerierFile(string) *goast.File {
 	querier := &goast.InterfaceType{}
 	for _, q := range g.Queries {
 		if typ := g.methodType(q); typ != nil {
@@ -27,7 +27,7 @@ func (g *generator) querierFile(string) *goast.File {
 
 // methodType is the signature of the query's method in the Querier interface,
 // or nil if the interface leaves the method out.
-func (g *generator) methodType(q Query) *goast.FuncType {
+func (g *Generator) methodType(q Query) *goast.FuncType {
 	switch q.Cmd {
 	case metadata.CmdCopyFrom:
 		if !g.SQLDriver.IsPGX() {

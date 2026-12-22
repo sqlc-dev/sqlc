@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/emit"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 )
 
@@ -36,7 +37,7 @@ type modelTypeSet map[string]struct{}
 
 // buildModelTypeSet returns the set of type names that are declared in
 // models.go for the current codegen invocation.
-func buildModelTypeSet(enums []Enum, structs []Struct) modelTypeSet {
+func buildModelTypeSet(enums []emit.Enum, structs []emit.Struct) modelTypeSet {
 	set := make(modelTypeSet, len(enums)*4+len(structs))
 	for _, e := range enums {
 		set[e.Name] = struct{}{}

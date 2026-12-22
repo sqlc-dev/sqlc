@@ -271,8 +271,10 @@ MYSQL_SERVER_URI="root:mysecretpassword@tcp(127.0.0.1:3306)/mysql?multiStatement
 - `/internal/core/` - The analysis core: catalog, analyzer and dialect seeds
 - `/internal/compiler/` - Query compilation logic
 - `/internal/codegen/` - Code generation for different languages
-  - `/golang/` - Go generator: the `emit_*.go` files build a syntax tree for
-    each file, and `transform.go` holds the options applied to a whole tree
+  - `/golang/` - Go generator: names and types the schema and queries for Go,
+    and works out the imports
+  - `/golang/emit/` - Builds a syntax tree for each generated file;
+    `transform.go` holds the options applied to a whole tree
   - `/golang/goast/` - The syntax tree: nodes, constructors, `Inspect` and
     `Rewrite` for transforms, and `Format`, which prints gofmt'd source
 - `/internal/config/` - Configuration file parsing

@@ -1,4 +1,4 @@
-package golang
+package emit
 
 import (
 	"go/token"
@@ -7,8 +7,8 @@ import (
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 )
 
-// copyfromFile builds the file with the :copyfrom queries.
-func (g *generator) copyfromFile(name string) *goast.File {
+// CopyFromFile builds the file with the :copyfrom queries.
+func (g *Generator) CopyFromFile(name string) *goast.File {
 	f := g.file(g.Options.Package, name)
 	for _, q := range g.Queries {
 		if !isCopyFrom(q) {

@@ -1,4 +1,4 @@
-package golang
+package emit
 
 import (
 	"slices"
@@ -8,7 +8,7 @@ import (
 
 // transform applies the options that are changes to the generated code as a
 // whole, rather than to one part of it, to a file with query methods.
-func (g *generator) transform(f *goast.File) *goast.File {
+func (g *Generator) transform(f *goast.File) *goast.File {
 	if g.Options.EmitMethodsWithDbArgument {
 		f = dbArgument(f)
 	}

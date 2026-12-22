@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/emit"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
 	"github.com/sqlc-dev/sqlc/internal/codegen/sdk"
@@ -14,8 +15,8 @@ import (
 	"github.com/sqlc-dev/sqlc/internal/plugin"
 )
 
-func buildEnums(req *plugin.GenerateRequest, options *opts.Options) []Enum {
-	var enums []Enum
+func buildEnums(req *plugin.GenerateRequest, options *opts.Options) []emit.Enum {
+	var enums []emit.Enum
 	for _, schema := range req.Catalog.Schemas {
 		if schema.Name == "pg_catalog" || schema.Name == "information_schema" {
 			continue
@@ -28,7 +29,7 @@ func buildEnums(req *plugin.GenerateRequest, options *opts.Options) []Enum {
 				enumName = schema.Name + "_" + enum.Name
 			}
 
-			e := Enum{
+			e := emit.Enum{
 				Name:      StructName(enumName, options),
 				Comment:   enum.Comment,
 				NameTags:  map[string]string{},
@@ -45,7 +46,7 @@ func buildEnums(req *plugin.GenerateRequest, options *opts.Options) []Enum {
 				if _, found := seen[value]; found || value == "" {
 					value = fmt.Sprintf("value_%d", i)
 				}
-				e.Constants = append(e.Constants, Constant{
+				e.Constants = append(e.Constants, emit.Constant{
 					Name:  StructName(enumName+"_"+value, options),
 					Value: v,
 					Type:  e.Name,
@@ -61,8 +62,8 @@ func buildEnums(req *plugin.GenerateRequest, options *opts.Options) []Enum {
 	return enums
 }
 
-func buildStructs(req *plugin.GenerateRequest, options *opts.Options) []Struct {
-	var structs []Struct
+func buildStructs(req *plugin.GenerateRequest, options *opts.Options) []emit.Struct {
+	var structs []emit.Struct
 	for _, schema := range req.Catalog.Schemas {
 		if schema.Name == "pg_catalog" || schema.Name == "information_schema" {
 			continue
@@ -81,7 +82,7 @@ func buildStructs(req *plugin.GenerateRequest, options *opts.Options) []Struct {
 					Exclusions: options.InflectionExcludeTableNames,
 				})
 			}
-			s := Struct{
+			s := emit.Struct{
 				Table:   &plugin.Identifier{Schema: schema.Name, Name: table.Rel.Name},
 				Name:    StructName(structName, options),
 				Comment: table.Comment,
@@ -96,7 +97,7 @@ func buildStructs(req *plugin.GenerateRequest, options *opts.Options) []Struct {
 					tags["json"] = JSONTagName(column.Name, options)
 				}
 				addExtraGoStructTags(tags, req, options, column)
-				s.Fields = append(s.Fields, Field{
+				s.Fields = append(s.Fields, emit.Field{
 					Name:    StructName(column.Name, options),
 					Type:    goType(req, options, column),
 					Tags:    tags,
@@ -124,12 +125,12 @@ type goColumn struct {
 type goEmbed struct {
 	modelType string
 	modelName string
-	fields    []Field
+	fields    []emit.Field
 }
 
 // look through all the structs and attempt to find a matching one to embed
 // We need the name of the struct and its field names.
-func newGoEmbed(embed *plugin.Identifier, structs []Struct, defaultSchema string) *goEmbed {
+func newGoEmbed(embed *plugin.Identifier, structs []emit.Struct, defaultSchema string) *goEmbed {
 	if embed == nil {
 		return nil
 	}
@@ -145,7 +146,7 @@ func newGoEmbed(embed *plugin.Identifier, structs []Struct, defaultSchema string
 			continue
 		}
 
-		fields := make([]Field, len(s.Fields))
+		fields := make([]emit.Field, len(s.Fields))
 		copy(fields, s.Fields)
 
 		return &goEmbed{
@@ -186,10 +187,10 @@ func argName(name string) string {
 	return out.String()
 }
 
-func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, structs []Struct) ([]Query, error) {
+func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []emit.Enum, structs []emit.Struct) ([]emit.Query, error) {
 	models := buildModelTypeSet(enums, structs)
 	qualifier := options.ModelsTypeQualifier()
-	qs := make([]Query, 0, len(req.Queries))
+	qs := make([]emit.Query, 0, len(req.Queries))
 	for _, query := range req.Queries {
 		if query.Name == "" {
 			continue
@@ -202,7 +203,7 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 		if options.EmitExportedQueries {
 			constantName = sdk.Title(query.Name)
 		} else {
-			constantName = escape(sdk.LowerTitle(query.Name))
+			constantName = emit.Escape(sdk.LowerTitle(query.Name))
 		}
 
 		comments := query.Comments
@@ -221,7 +222,7 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			}
 		}
 
-		gq := Query{
+		gq := emit.Query{
 			Cmd:          query.Cmd,
 			ConstantName: constantName,
 			FieldName:    sdk.LowerTitle(query.Name) + "Stmt",
@@ -239,13 +240,12 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 
 		if len(query.Params) == 1 && qpl != 0 {
 			p := query.Params[0]
-			gq.Arg = QueryValue{
-				Name:           escape(paramName(p)),
+			gq.Arg = emit.QueryValue{
+				Name:           emit.Escape(paramName(p)),
 				DBName:         p.Column.GetName(),
 				ParamName:      p.Name,
 				Typ:            qualifyType(goParamType(req, options, p.Column), models, qualifier),
-				SQLDriver:      sqlpkg,
-				Engine:         req.Settings.Engine,
+				PqArrays:       usesPqArrays(req.Settings.Engine, sqlpkg),
 				NamedArgs:      namedArgs,
 				ModelQualifier: qualifier,
 				Column:         p.Column,
@@ -263,12 +263,11 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			if err != nil {
 				return nil, err
 			}
-			gq.Arg = QueryValue{
+			gq.Arg = emit.QueryValue{
 				Emit:           true,
 				Name:           "arg",
 				Struct:         s,
-				SQLDriver:      sqlpkg,
-				Engine:         req.Settings.Engine,
+				PqArrays:       usesPqArrays(req.Settings.Engine, sqlpkg),
 				NamedArgs:      namedArgs,
 				EmitPointer:    options.EmitParamsStructPointers,
 				ModelQualifier: qualifier,
@@ -285,7 +284,7 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			c := query.Columns[0]
 			name := columnName(c, 0)
 			name = strings.Replace(name, "$", "_", -1)
-			retName := escape(name)
+			retName := emit.Escape(name)
 			// For :one queries the scan destination lives in the same scope as
 			// the query parameters, so reusing a parameter's name would cause
 			// Scan to overwrite the input and leak it back to the caller on
@@ -303,17 +302,16 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 					retName += "_2"
 				}
 			}
-			gq.Ret = QueryValue{
+			gq.Ret = emit.QueryValue{
 				Name:           retName,
 				DBName:         name,
 				Typ:            qualifyType(goType(req, options, c), models, qualifier),
-				SQLDriver:      sqlpkg,
-				Engine:         req.Settings.Engine,
+				PqArrays:       usesPqArrays(req.Settings.Engine, sqlpkg),
 				ModelQualifier: qualifier,
 			}
 		} else if putOutColumns(query) {
-			var gs *Struct
-			var emit bool
+			var gs *emit.Struct
+			var declare bool
 
 			for _, s := range structs {
 				if len(s.Fields) != len(query.Columns) {
@@ -349,14 +347,13 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 				if err != nil {
 					return nil, err
 				}
-				emit = true
+				declare = true
 			}
-			gq.Ret = QueryValue{
-				Emit:           emit,
+			gq.Ret = emit.QueryValue{
+				Emit:           declare,
 				Name:           "i",
 				Struct:         gs,
-				SQLDriver:      sqlpkg,
-				Engine:         req.Settings.Engine,
+				PqArrays:       usesPqArrays(req.Settings.Engine, sqlpkg),
 				EmitPointer:    options.EmitResultStructPointers,
 				ModelQualifier: qualifier,
 			}
@@ -388,8 +385,8 @@ func putOutColumns(query *plugin.Query) bool {
 // JSON tags: count, count_2, count_2
 //
 // This is unlikely to happen, so don't fix it yet
-func columnsToStruct(req *plugin.GenerateRequest, options *opts.Options, name string, columns []goColumn, useID bool, models modelTypeSet, qualifier string) (*Struct, error) {
-	gs := Struct{
+func columnsToStruct(req *plugin.GenerateRequest, options *opts.Options, name string, columns []goColumn, useID bool, models modelTypeSet, qualifier string) (*emit.Struct, error) {
+	gs := emit.Struct{
 		Name: name,
 	}
 	seen := map[string][]int{}
@@ -427,7 +424,7 @@ func columnsToStruct(req *plugin.GenerateRequest, options *opts.Options, name st
 			tags["json"] = JSONTagName(tagName, options)
 		}
 		addExtraGoStructTags(tags, req, options, c.Column)
-		f := Field{
+		f := emit.Field{
 			Name:      fieldName,
 			DBName:    colName,
 			ParamName: c.paramName,
@@ -481,7 +478,7 @@ func columnsToStruct(req *plugin.GenerateRequest, options *opts.Options, name st
 	return &gs, nil
 }
 
-func checkIncompatibleFieldTypes(fields []Field) error {
+func checkIncompatibleFieldTypes(fields []emit.Field) error {
 	fieldTypes := map[string]string{}
 	for _, field := range fields {
 		typ := goast.String(field.Type)
