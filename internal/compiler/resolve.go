@@ -3,7 +3,7 @@ package compiler
 import (
 	"fmt"
 	"log/slog"
-	"strconv"
+	"strings"
 
 	"github.com/sqlc-dev/sqlc/internal/sql/ast"
 	"github.com/sqlc-dev/sqlc/internal/sql/astutils"
@@ -192,7 +192,10 @@ func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, 
 					alias = items[1]
 					key = items[2]
 				default:
-					panic("too many field items: " + strconv.Itoa(len(items)))
+					return nil, &sqlerr.Error{
+						Message:  fmt.Sprintf("invalid column reference: %s", strings.Join(items, ".")),
+						Location: node.Location,
+					}
 				}
 
 				search := tables
@@ -321,10 +324,14 @@ func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, 
 				// Synthesize a function on the fly to avoid returning with an error
 				// for an unknown Postgres function (e.g. defined in an extension)
 				var args []*catalog.Argument
-				for range n.Args.Items {
-					args = append(args, &catalog.Argument{
+				for _, item := range n.Args.Items {
+					arg := &catalog.Argument{
 						Type: &ast.TypeName{Name: "any"},
-					})
+					}
+					if named, ok := item.(*ast.NamedArgExpr); ok && named.Name != nil {
+						arg.Name = *named.Name
+					}
+					args = append(args, arg)
 				}
 				fun = &catalog.Function{
 					Name:       n.Func.Name,
@@ -403,7 +410,11 @@ func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, 
 						}
 					}
 					if paramType == nil {
-						panic(fmt.Sprintf("named argument %s has no type", paramName))
+						return nil, &sqlerr.Error{
+							Code:     "42883",
+							Message:  fmt.Sprintf("function %q has no argument named %q", funcName, paramName),
+							Location: n.Location,
+						}
 					}
 				}
 				if paramName == "" {
@@ -511,7 +522,10 @@ func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, 
 			if n.TypeName == nil {
 				return nil, fmt.Errorf("*ast.TypeCast has nil type name")
 			}
-			col := toColumn(n.TypeName)
+			col, err := toColumn(n.TypeName)
+			if err != nil {
+				return nil, err
+			}
 			defaultP := named.NewInferredParam(col.Name, col.NotNull)
 			p, isNamed := params.FetchMerge(ref.ref.Number, defaultP)
 
@@ -565,7 +579,10 @@ func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, 
 				alias = items[0]
 				key = items[1]
 			default:
-				panic("too many field items: " + strconv.Itoa(len(items)))
+				return nil, &sqlerr.Error{
+					Message:  fmt.Sprintf("invalid column reference: %s", strings.Join(items, ".")),
+					Location: location,
+				}
 			}
 
 			var found int
