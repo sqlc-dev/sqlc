@@ -1,0 +1,4 @@
+# package querytest
+query.sql:2:62: parameters are not supported in this part of ALTER TABLE
+query.sql:5:55: parameters are not supported in this part of ALTER TABLE
+query.sql:8:76: parameters are not supported in this part of ALTER TABLE
