@@ -97,6 +97,56 @@ func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, 
 		return nil, fmt.Errorf("unable to resolve table with %q: %w", embed.Orig(), err)
 	}
 
+	// argType is the type of a function argument that names a column of the
+	// statement's tables or is cast, and "" for anything else. It picks the
+	// overload a parameter passed to the same function is typed by.
+	argType := func(arg ast.Node) string {
+		ref, ok := arg.(*ast.ColumnRef)
+		if !ok {
+			return castArgType(arg)
+		}
+		items := stringSlice(ref.Fields)
+		var alias, key string
+		switch len(items) {
+		case 1:
+			key = items[0]
+		case 2:
+			alias, key = items[0], items[1]
+		default:
+			return ""
+		}
+		search := tables
+		if alias != "" {
+			if original, ok := aliasMap[alias]; ok {
+				search = []*ast.TableName{original}
+			} else {
+				search = nil
+				for _, fqn := range tables {
+					if fqn.Name == alias {
+						search = append(search, fqn)
+					}
+				}
+			}
+		}
+		var found *catalog.Column
+		for _, table := range search {
+			schema := table.Schema
+			if schema == "" {
+				schema = c.DefaultSchema
+			}
+			if col, ok := typeMap[schema][table.Name][key]; ok {
+				if found != nil {
+					return ""
+				}
+				found = col
+			}
+		}
+		if found == nil || found.IsArray {
+			return ""
+		}
+		return pgCanonicalType(dataType(&found.Type))
+	}
+
 	var a []Parameter
 
 	addUnknownParam := func(ref paramRef) {
@@ -316,7 +366,7 @@ func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, 
 			}
 
 		case *ast.FuncCall:
-			fun, err := c.ResolveFuncCall(n)
+			fun, err := comp.resolveFuncCall(c, n, argType)
 			if err != nil {
 				// Synthesize a function on the fly to avoid returning with an error
 				// for an unknown Postgres function (e.g. defined in an extension)

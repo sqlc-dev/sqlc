@@ -320,7 +320,7 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 			if res.Name != nil {
 				name = *res.Name
 			}
-			fun, err := qc.catalog.ResolveFuncCall(n)
+			fun, err := c.resolveFuncCall(qc.catalog, n, outputArgType(tables, rtables))
 			if err == nil {
 				cols = append(cols, &Column{
 					Name:       name,
