@@ -25,7 +25,8 @@ func validateCopyfrom(n ast.Node) error {
 	}
 	sel, ok := stmt.SelectStmt.(*ast.SelectStmt)
 	if !ok {
-		return nil
+		// DEFAULT VALUES has no row to take parameters from.
+		return requireParams(n, ":copyfrom requires parameters")
 	}
 	if len(sel.FromClause.Items) > 0 {
 		return errors.New(":copyfrom is not compatible with INSERT INTO ... SELECT")
@@ -42,16 +43,22 @@ func validateCopyfrom(n ast.Node) error {
 			return errors.New(":copyfrom doesn't support non-parameter values")
 		}
 	}
-	return nil
+	return requireParams(n, ":copyfrom requires parameters")
 }
 
 func validateBatch(n ast.Node) error {
+	return requireParams(n, ":batch* commands require parameters")
+}
+
+// requireParams returns an error with the given message if the statement has
+// no parameters.
+func requireParams(n ast.Node, message string) error {
 	args := astutils.Search(n, func(n ast.Node) bool {
 		_, ok := n.(*ast.ParamRef)
 		return ok
 	})
 	if len(args.Items) == 0 {
-		return errors.New(":batch* commands require parameters")
+		return errors.New(message)
 	}
 	return nil
 }
