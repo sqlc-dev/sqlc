@@ -28,7 +28,7 @@ func validateCopyfrom(n ast.Node) error {
 		// DEFAULT VALUES has no row to take parameters from.
 		return requireParams(n, ":copyfrom requires parameters")
 	}
-	if len(sel.FromClause.Items) > 0 {
+	if sel.FromClause != nil && len(sel.FromClause.Items) > 0 {
 		return errors.New(":copyfrom is not compatible with INSERT INTO ... SELECT")
 	}
 	if sel.ValuesLists == nil || len(sel.ValuesLists.Items) != 1 {
