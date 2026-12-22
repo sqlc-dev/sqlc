@@ -21,3 +21,7 @@ WHERE u.name LIKE ? || '%';
 -- name: CreatePost :one
 INSERT INTO posts (user_id, title, created) VALUES (?, ?, datetime('now'))
 RETURNING id, created;
+
+-- name: ScaledScores :many
+SELECT score * 2 AS doubled, id / 2.0 AS half
+FROM users;
