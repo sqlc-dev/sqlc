@@ -1,7 +1,7 @@
 [
   {
     "start": 0,
-    "end": 70,
+    "end": 68,
     "dollar": true,
     "params": [
       {
@@ -13,7 +13,7 @@
       },
       {
         "number": 2,
-        "location": 41,
+        "location": 40,
         "origin": 52,
         "name": "y",
         "named": true,
@@ -21,7 +21,7 @@
       },
       {
         "number": 3,
-        "location": 67,
+        "location": 65,
         "origin": 77,
         "name": "ids",
         "named": true,

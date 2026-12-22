@@ -1,1 +1,1 @@
-SELECT * FROM users WHERE a = ?1 AND b = ?2 AND c IN (/*SLICE:ids*/?);
+SELECT * FROM users WHERE a = ? AND b = ? AND c IN (/*SLICE:ids*/?);
