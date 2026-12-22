@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/gotype"
@@ -166,6 +168,27 @@ func columnName(c *plugin.Column, pos int) string {
 	return fmt.Sprintf("column_%d", pos+1)
 }
 
+// varName is the Go variable a single column is scanned into. A name that is
+// already an identifier is kept as is. An engine can name an expression by its
+// text, as ClickHouse does with sum(value), so each run of characters an
+// identifier can't hold becomes one underscore: sum_value.
+func varName(name string, pos int) string {
+	invalid := func(r rune) bool {
+		return r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}
+	if strings.ContainsFunc(name, invalid) {
+		name = strings.Trim(strings.Join(strings.FieldsFunc(name, invalid), "_"), "_")
+	}
+	// The blank identifier can't be read back.
+	if name == "" || name == "_" {
+		return fmt.Sprintf("column_%d", pos+1)
+	}
+	if r, _ := utf8.DecodeRuneInString(name); unicode.IsDigit(r) {
+		return "_" + name
+	}
+	return name
+}
+
 func paramName(p *plugin.Parameter) string {
 	if p.Column.Name != "" {
 		return argName(p.Column.Name)
@@ -284,7 +307,7 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			c := query.Columns[0]
 			name := columnName(c, 0)
 			name = strings.Replace(name, "$", "_", -1)
-			retName := escape(name)
+			retName := escape(varName(name, 0))
 			// For :one queries the scan destination lives in the same scope as
 			// the query parameters, so reusing a parameter's name would cause
 			// Scan to overwrite the input and leak it back to the caller on
