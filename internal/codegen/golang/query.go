@@ -17,7 +17,7 @@ type QueryValue struct {
 	DBName      string // The name of the field in the database. Only set if Struct==nil.
 	ParamName   string // The name of the placeholder a parameter is bound by, when the query names it. Only set if Struct==nil.
 	Struct      *Struct
-	Typ         string
+	Typ         goast.Expr
 	SQLDriver   opts.SQLDriver
 	Engine      string
 
@@ -26,8 +26,8 @@ type QueryValue struct {
 	// so each argument is passed as sql.Named with that name.
 	NamedArgs bool
 
-	// ModelQualifier prefixes references to model types when the models file
-	// lives in a different Go package (e.g. "model."). Empty otherwise.
+	// ModelQualifier is the package that references to model types name when
+	// the models file lives in a different Go package. Empty otherwise.
 	ModelQualifier string
 
 	// Column is kept so late in the generation process around to differentiate
@@ -48,18 +48,18 @@ func (v QueryValue) IsPointer() bool {
 }
 
 func (v QueryValue) isEmpty() bool {
-	return v.Typ == "" && v.Name == "" && v.Struct == nil
+	return v.Typ == nil && v.Name == "" && v.Struct == nil
 }
 
 type Argument struct {
 	Name string
-	Type string
+	Type goast.Expr
 }
 
 func (v QueryValue) Pair() string {
 	var out []string
 	for _, arg := range v.Pairs() {
-		out = append(out, arg.Name+" "+arg.Type)
+		out = append(out, arg.Name+" "+goast.String(arg.Type))
 	}
 	return strings.Join(out, ",")
 }
@@ -103,11 +103,11 @@ func (v QueryValue) sliceParams() []*goast.Param {
 	if v.isEmpty() {
 		return nil
 	}
-	return goast.Params(v.Name, "[]"+v.DefineType())
+	return []*goast.Param{goast.NewParam(v.Name, goast.SliceOf(v.DefineType()))}
 }
 
-func (v QueryValue) Type() string {
-	if v.Typ != "" {
+func (v QueryValue) Type() goast.Expr {
+	if v.Typ != nil {
 		return v.Typ
 	}
 	if v.Struct != nil {
@@ -117,17 +117,17 @@ func (v QueryValue) Type() string {
 		// are defined in the same query file as their use, so they stay
 		// bare.
 		if v.Struct.IsModel && v.ModelQualifier != "" {
-			return v.ModelQualifier + v.Struct.Name
+			return goast.Select(goast.Name(v.ModelQualifier), v.Struct.Name)
 		}
-		return v.Struct.Name
+		return goast.Name(v.Struct.Name)
 	}
 	panic("no type for QueryValue: " + v.Name)
 }
 
-func (v *QueryValue) DefineType() string {
+func (v *QueryValue) DefineType() goast.Expr {
 	t := v.Type()
 	if v.IsPointer() {
-		return "*" + t
+		return goast.Ptr(t)
 	}
 	return t
 }
@@ -162,8 +162,8 @@ func (v QueryValue) pqArrays() bool {
 }
 
 // usesPqArray reports whether a value of type typ goes through pq.Array.
-func (v QueryValue) usesPqArray(typ string) bool {
-	return strings.HasPrefix(typ, "[]") && typ != "[]byte" && v.pqArrays()
+func (v QueryValue) usesPqArray(typ goast.Expr) bool {
+	return isSlice(typ) && v.pqArrays()
 }
 
 // namedArg is the argument expr passed for the parameter the query names
@@ -189,7 +189,10 @@ func (v QueryValue) Params() []goast.Expr {
 	}
 	var out []goast.Expr
 	for _, f := range v.Struct.Fields {
-		arg := goast.Name(escape(v.VariableForField(f)))
+		arg := v.VariableForField(f)
+		if param, ok := arg.(*goast.Ident); ok {
+			arg = goast.Name(escape(param.Name))
+		}
 		if !f.HasSqlcSlice() && v.usesPqArray(f.Type) {
 			out = append(out, goast.Call("pq.Array", arg))
 		} else {
@@ -250,25 +253,26 @@ func (v QueryValue) HasSqlcSlices() bool {
 
 // Scan is the list of destinations that read a row into the value.
 func (v QueryValue) Scan() []goast.Expr {
-	dest := func(name, typ string) goast.Expr {
+	dest := func(x, typ goast.Expr) goast.Expr {
 		if v.usesPqArray(typ) {
-			return goast.Call("pq.Array", goast.Addr(goast.Name(name)))
+			return goast.Call("pq.Array", goast.Addr(x))
 		}
-		return goast.Addr(goast.Name(name))
+		return goast.Addr(x)
 	}
+	name := goast.Name(v.Name)
 	if v.Struct == nil {
-		return []goast.Expr{dest(v.Name, v.Typ)}
+		return []goast.Expr{dest(name, v.Typ)}
 	}
 	var out []goast.Expr
 	for _, f := range v.Struct.Fields {
 		// append any embedded fields
 		if len(f.EmbedFields) > 0 {
 			for _, embed := range f.EmbedFields {
-				out = append(out, dest(v.Name+"."+f.Name+"."+embed.Name, embed.Type))
+				out = append(out, dest(goast.Select(name, f.Name, embed.Name), embed.Type))
 			}
 			continue
 		}
-		out = append(out, dest(v.Name+"."+f.Name, f.Type))
+		out = append(out, dest(goast.Select(name, f.Name), f.Type))
 	}
 	return out
 }
@@ -289,14 +293,15 @@ func (v QueryValue) CopyFromMySQLFields() []Field {
 	}
 }
 
-func (v QueryValue) VariableForField(f Field) string {
+// VariableForField is the expression that reads the field in a query method.
+func (v QueryValue) VariableForField(f Field) goast.Expr {
 	if !v.IsStruct() {
-		return v.Name
+		return goast.Name(v.Name)
 	}
 	if !v.EmitStruct() {
-		return toLowerCase(f.Name)
+		return goast.Name(toLowerCase(f.Name))
 	}
-	return v.Name + "." + f.Name
+	return goast.Select(goast.Name(v.Name), f.Name)
 }
 
 // A struct used to generate methods and fields on the Queries struct

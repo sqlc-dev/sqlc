@@ -67,7 +67,7 @@ func (g *generator) newFunc() goast.Decl {
 	queries := &goast.CompositeLit{Type: goast.Name("Queries")}
 	if !g.Options.EmitMethodsWithDbArgument {
 		params = goast.Params("db", "DBTX")
-		queries.Elts = []goast.Expr{keyValue("db", "db")}
+		queries.Elts = []goast.Expr{keyValue("db", goast.Name("db"))}
 	}
 	return &goast.FuncDecl{
 		Name: "New",
@@ -100,13 +100,13 @@ func (g *generator) withTxMethod() goast.Decl {
 	}
 	queries := &goast.CompositeLit{
 		Type:      goast.Name("Queries"),
-		Elts:      []goast.Expr{keyValue("db", "tx")},
+		Elts:      []goast.Expr{keyValue("db", goast.Name("tx"))},
 		Multiline: true,
 	}
 	if g.emitPrepared() {
-		queries.Elts = append(queries.Elts, keyValue("tx", "tx"))
+		queries.Elts = append(queries.Elts, keyValue("tx", goast.Name("tx")))
 		for _, q := range g.Queries {
-			queries.Elts = append(queries.Elts, keyValue(q.FieldName, "q."+q.FieldName))
+			queries.Elts = append(queries.Elts, keyValue(q.FieldName, preparedStmt(q)))
 		}
 	}
 	return queriesMethod(nil, "WithTx", goast.Signature(goast.Params("tx", tx), "*Queries"),
@@ -119,7 +119,7 @@ func (g *generator) prepareFunc() goast.Decl {
 	body := []goast.Stmt{
 		goast.Define("q", &goast.CompositeLit{
 			Type: goast.Name("Queries"),
-			Elts: []goast.Expr{keyValue("db", "db")},
+			Elts: []goast.Expr{keyValue("db", goast.Name("db"))},
 		}),
 		goast.Var("err", goast.Name("error"), nil),
 	}
@@ -128,14 +128,17 @@ func (g *generator) prepareFunc() goast.Decl {
 	}
 	for _, q := range g.Queries {
 		prepare := ifErr(goast.Name("nil"), errorf("error preparing query "+q.MethodName+": %w", "err"))
-		prepare.Init = goast.Assign("q."+q.FieldName+", err",
-			goast.Call("db.PrepareContext", goast.Names("ctx", q.ConstantName)...))
+		prepare.Init = &goast.AssignStmt{
+			Lhs: []goast.Expr{preparedStmt(q), goast.Name("err")},
+			Tok: token.ASSIGN,
+			Rhs: []goast.Expr{goast.Call("db.PrepareContext", goast.Names("ctx", q.ConstantName)...)},
+		}
 		body = append(body, prepare)
 	}
 	body = append(body, goast.Return(goast.Addr(goast.Name("q")), goast.Name("nil")))
 	return &goast.FuncDecl{
 		Name: "Prepare",
-		Type: goast.Signature(ctxParams(goast.NewParam("db", "DBTX")), "*Queries", "error"),
+		Type: goast.Signature(ctxParams(goast.Params("db", "DBTX")...), "*Queries", "error"),
 		Body: body,
 	}
 }
@@ -144,10 +147,9 @@ func (g *generator) prepareFunc() goast.Decl {
 func (g *generator) closeMethod() goast.Decl {
 	body := []goast.Stmt{goast.Var("err", goast.Name("error"), nil)}
 	for _, q := range g.Queries {
-		stmt := "q." + q.FieldName
-		body = append(body, goast.If(notNil(stmt), &goast.IfStmt{
-			Init: goast.Define("cerr", goast.Call(stmt+".Close")),
-			Cond: notNil("cerr"),
+		body = append(body, goast.If(notNil(preparedStmt(q)), &goast.IfStmt{
+			Init: goast.Define("cerr", goast.CallMethod(preparedStmt(q), "Close")),
+			Cond: notNil(goast.Name("cerr")),
 			Body: []goast.Stmt{goast.Assign("err", errorf("error closing "+q.FieldName+": %w", "cerr"))},
 		}))
 	}
@@ -168,11 +170,11 @@ func preparedMethod(name, method string, results ...string) goast.Decl {
 	return queriesMethod(nil, name, goast.Signature(params, results...), &goast.SwitchStmt{
 		Cases: []*goast.CaseClause{
 			{
-				List: []goast.Expr{goast.Binary(notNil("stmt"), token.LAND, notNil("q.tx"))},
+				List: []goast.Expr{goast.Binary(notNil(goast.Name("stmt")), token.LAND, notNil(goast.Name("q.tx")))},
 				Body: run(goast.Call("q.tx.StmtContext", goast.Names("ctx", "stmt")...), "ctx", "args"),
 			},
 			{
-				List: []goast.Expr{notNil("stmt")},
+				List: []goast.Expr{notNil(goast.Name("stmt"))},
 				Body: run(goast.Name("stmt"), "ctx", "args"),
 			},
 			{
@@ -183,8 +185,13 @@ func preparedMethod(name, method string, results ...string) goast.Decl {
 	})
 }
 
-func keyValue(key, value string) goast.Expr {
-	return &goast.KeyValueExpr{Key: goast.Name(key), Value: goast.Name(value)}
+// preparedStmt is the field of the Queries struct with the query's statement.
+func preparedStmt(q Query) goast.Expr {
+	return goast.Select(goast.Name("q"), q.FieldName)
+}
+
+func keyValue(key string, value goast.Expr) goast.Expr {
+	return &goast.KeyValueExpr{Key: goast.Name(key), Value: value}
 }
 
 // errorf wraps the error in the variable err.

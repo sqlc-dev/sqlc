@@ -1,43 +1,58 @@
 package goast
 
-import "fmt"
+import (
+	"fmt"
+	"reflect"
+)
 
-// Inspect calls f for n and then, as long as f returns true, for each of the
-// node's children in turn. f may change the fields of the node it is given;
-// the children visited are the ones the node has when f returns.
+// Inspect calls f for n and then, if f returns true, for each of the node's
+// children in turn.
 func Inspect(n Node, f func(Node) bool) {
 	if !f(n) {
 		return
 	}
-	mapChildren(n, func(child Node) Node {
+	mapChildren(shallowCopy(n), func(child Node) Node {
 		Inspect(child, f)
 		return child
 	})
 }
 
-// Rewrite replaces every node under n, and then n itself, with the result of
-// calling f on it, and returns the new root. f sees a node after its children
-// have been rewritten, and returns the node it was given to leave it alone.
-// The tree is changed in place.
+// Rewrite returns a copy of the tree under n in which every node is replaced
+// with the result of calling f on it. n itself is not changed.
 //
-// Returning nil removes an element of a list, such as a statement or a
-// parameter, and clears any other field. Rewrite panics if the replacement
-// can't stand where the original did, such as an expression for a statement.
+// f gets a node after its children have been rewritten. The node is a copy, so
+// f can change its fields and return it, return another node in its place, or
+// return it as it is. Returning nil removes an element of a list, such as a
+// statement or a parameter, and clears any other field. Rewrite panics if the
+// replacement can't stand where the original did, such as an expression for a
+// statement.
 func Rewrite(n Node, f func(Node) Node) Node {
+	n = shallowCopy(n)
 	mapChildren(n, func(child Node) Node {
 		return Rewrite(child, f)
 	})
 	return f(n)
 }
 
+// shallowCopy copies n but not its children. All nodes are pointers to
+// structs.
+func shallowCopy(n Node) Node {
+	v := reflect.ValueOf(n).Elem()
+	out := reflect.New(v.Type())
+	out.Elem().Set(v)
+	return out.Interface().(Node)
+}
+
 // mapChildren replaces each direct child of n with the result of calling f
-// on it. Every node that has children needs a case here.
+// on it, without changing the lists that hold them. Every node that has children needs a case here.
 func mapChildren(n Node, f func(Node) Node) {
 	switch n := n.(type) {
 	case *File:
-		for i := range n.Imports {
-			n.Imports[i] = mapList(n.Imports[i], f)
+		groups := make([][]*Import, len(n.Imports))
+		for i, group := range n.Imports {
+			groups[i] = mapList(group, f)
 		}
+		n.Imports = groups
 		n.Decls = mapList(n.Decls, f)
 
 	case *FuncDecl:
@@ -165,8 +180,12 @@ func mapPtr[T any, P interface {
 	return replacement(child, f(child))
 }
 
+// mapList maps a list of children into a new one.
 func mapList[T Node](list []T, f func(Node) Node) []T {
-	out := list[:0]
+	if list == nil {
+		return nil
+	}
+	out := make([]T, 0, len(list))
 	for _, child := range list {
 		if n := f(child); n != nil {
 			out = append(out, replacement(child, n))

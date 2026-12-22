@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
 	"github.com/sqlc-dev/sqlc/internal/plugin"
 )
@@ -12,16 +13,16 @@ import (
 // so an array column is a slice of those. NUMERIC and JSON have no
 // database/sql wrapper and take the spanner package's; a DATE is a civil
 // date.
-func googlesqlType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) string {
+func googlesqlType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) goast.Expr {
 	t, nullable := columnType(col)
 	if typeExprName(t) == "array" {
 		elem := typeExprArg(t, 0)
 		if elem == nil {
-			return "[]any"
+			return goast.Type("[]any")
 		}
-		return "[]" + googlesqlElementType(elem)
+		return goast.SliceOf(googlesqlElementType(elem))
 	}
-	null := func(typ, nullTyp string) string {
+	null := func(typ, nullTyp string) goast.Expr {
 		return nullableGoType(options, nullable, typ, nullTyp)
 	}
 
@@ -42,7 +43,7 @@ func googlesqlType(req *plugin.GenerateRequest, options *opts.Options, col *plug
 		return null("string", "sql.NullString")
 
 	case "bytes":
-		return "[]byte"
+		return goast.Type("[]byte")
 
 	case "date":
 		return null("civil.Date", "spanner.NullDate")
@@ -54,7 +55,7 @@ func googlesqlType(req *plugin.GenerateRequest, options *opts.Options, col *plug
 		return null("big.Rat", "spanner.NullNumeric")
 
 	case "json":
-		return "spanner.NullJSON"
+		return goast.Name("spanner.NullJSON")
 
 	case "uuid":
 		return null("uuid.UUID", "spanner.NullUUID")
@@ -63,40 +64,40 @@ func googlesqlType(req *plugin.GenerateRequest, options *opts.Options, col *plug
 		return null("spanner.Interval", "spanner.NullInterval")
 
 	default:
-		return "any"
+		return goast.Name("any")
 	}
 }
 
 // googlesqlElementType is the type of an array's elements, as the driver
 // decodes them: nullable whatever the schema says, in the spanner package's
 // wrappers.
-func googlesqlElementType(t *plugin.TypeExpr) string {
+func googlesqlElementType(t *plugin.TypeExpr) goast.Expr {
 	switch typeExprName(t) {
 	case "int64":
-		return "spanner.NullInt64"
+		return goast.Name("spanner.NullInt64")
 	case "float64":
-		return "spanner.NullFloat64"
+		return goast.Name("spanner.NullFloat64")
 	case "float32":
-		return "spanner.NullFloat32"
+		return goast.Name("spanner.NullFloat32")
 	case "bool":
-		return "spanner.NullBool"
+		return goast.Name("spanner.NullBool")
 	case "string":
-		return "spanner.NullString"
+		return goast.Name("spanner.NullString")
 	case "bytes":
-		return "[]byte"
+		return goast.Type("[]byte")
 	case "date":
-		return "spanner.NullDate"
+		return goast.Name("spanner.NullDate")
 	case "timestamp":
-		return "spanner.NullTime"
+		return goast.Name("spanner.NullTime")
 	case "numeric", "bignumeric":
-		return "spanner.NullNumeric"
+		return goast.Name("spanner.NullNumeric")
 	case "json":
-		return "spanner.NullJSON"
+		return goast.Name("spanner.NullJSON")
 	case "uuid":
-		return "spanner.NullUUID"
+		return goast.Name("spanner.NullUUID")
 	case "interval":
-		return "spanner.NullInterval"
+		return goast.Name("spanner.NullInterval")
 	default:
-		return "any"
+		return goast.Name("any")
 	}
 }

@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
 	"github.com/sqlc-dev/sqlc/internal/plugin"
 )
@@ -13,9 +14,9 @@ import (
 // alias type created with CREATE TYPE ... FROM is reported by its own name,
 // which the catalog does not yet resolve to its base, so it maps to any
 // until it does.
-func mssqlType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) string {
+func mssqlType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) goast.Expr {
 	t, nullable := columnType(col)
-	null := func(typ, nullTyp string) string {
+	null := func(typ, nullTyp string) goast.Expr {
 		return nullableGoType(options, nullable, typ, nullTyp)
 	}
 
@@ -48,7 +49,7 @@ func mssqlType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.C
 		return null("string", "sql.NullString")
 
 	case "binary", "varbinary", "image", "rowversion", "timestamp":
-		return "[]byte"
+		return goast.Type("[]byte")
 
 	case "date", "datetime", "datetime2", "smalldatetime", "datetimeoffset", "time":
 		return null("time.Time", "sql.NullTime")
@@ -57,9 +58,9 @@ func mssqlType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.C
 		return null("mssql.UniqueIdentifier", "mssql.NullUniqueIdentifier")
 
 	case "geography", "geometry", "hierarchyid", "vector":
-		return "[]byte"
+		return goast.Type("[]byte")
 
 	default:
-		return "any"
+		return goast.Name("any")
 	}
 }

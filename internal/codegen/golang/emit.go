@@ -30,7 +30,7 @@ func (g *generator) file(pkg, source string) *goast.File {
 func queriesMethod(doc goast.Doc, name string, typ *goast.FuncType, body ...goast.Stmt) *goast.FuncDecl {
 	return &goast.FuncDecl{
 		Doc:  doc,
-		Recv: goast.NewParam("q", "*Queries"),
+		Recv: goast.NewParam("q", goast.Ptr(goast.Name("Queries"))),
 		Name: name,
 		Type: typ,
 		Body: body,
@@ -48,7 +48,7 @@ func structDecl(name string, fields []Field) *goast.TypeDecl {
 	for _, f := range fields {
 		typ.Fields = append(typ.Fields, &goast.Field{
 			Name: f.Name,
-			Type: goast.Type(f.Type),
+			Type: f.Type,
 			Tag:  f.Tag(),
 		})
 	}
@@ -72,12 +72,12 @@ func hang(call *goast.CallExpr, n int) *goast.CallExpr {
 // scan calls Scan on row to read it into the query's return value.
 func scan(row string, q Query) *goast.CallExpr {
 	dest := q.Ret.Scan()
-	return hang(goast.Call(row+".Scan", dest...), len(dest))
+	return hang(goast.CallMethod(goast.Name(row), "Scan", dest...), len(dest))
 }
 
 // newItems declares items, the slice that collects a query's rows.
 func (g *generator) newItems(q Query) goast.Stmt {
-	typ := goast.Type("[]" + q.Ret.DefineType())
+	typ := goast.SliceOf(q.Ret.DefineType())
 	if g.Options.EmitEmptySlices {
 		return goast.Define("items", &goast.CompositeLit{Type: typ})
 	}
@@ -85,13 +85,13 @@ func (g *generator) newItems(q Query) goast.Stmt {
 }
 
 // notNil is x != nil.
-func notNil(x string) goast.Expr {
-	return goast.Binary(goast.Name(x), token.NEQ, goast.Name("nil"))
+func notNil(x goast.Expr) goast.Expr {
+	return goast.Binary(x, token.NEQ, goast.Name("nil"))
 }
 
 // ifErr returns the results if err isn't nil.
 func ifErr(results ...goast.Expr) *goast.IfStmt {
-	return goast.If(notNil("err"), goast.Return(results...))
+	return goast.If(notNil(goast.Name("err")), goast.Return(results...))
 }
 
 // ifErrFrom assigns the call's result to a new err, and returns the results

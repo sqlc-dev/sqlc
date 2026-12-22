@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
 	"github.com/sqlc-dev/sqlc/internal/codegen/sdk"
 	"github.com/sqlc-dev/sqlc/internal/inflection"
@@ -322,7 +323,7 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 				for i, f := range s.Fields {
 					c := query.Columns[i]
 					sameName := f.Name == StructName(columnName(c, i), options)
-					sameType := f.Type == goType(req, options, c)
+					sameType := goast.Equal(f.Type, goType(req, options, c))
 					sameTable := sdk.SameTableName(c.Table, s.Table, req.Catalog.DefaultSchema)
 					if !sameName || !sameType || !sameTable {
 						same = false
@@ -442,7 +443,7 @@ func columnsToStruct(req *plugin.GenerateRequest, options *opts.Options, name st
 				f.Type = qualifyType(goParamType(req, options, c.Column), models, qualifier)
 			}
 		} else {
-			f.Type = qualifyType(c.embed.modelType, models, qualifier)
+			f.Type = qualifyType(goast.Name(c.embed.modelType), models, qualifier)
 			f.EmbedFields = c.embed.fields
 		}
 
@@ -458,13 +459,13 @@ func columnsToStruct(req *plugin.GenerateRequest, options *opts.Options, name st
 	// field with the same name has a known type, assign
 	// the known type to the field without a known type
 	for i, field := range gs.Fields {
-		if len(seen[field.Name]) > 1 && field.Type == "any" {
+		if len(seen[field.Name]) > 1 && goast.String(field.Type) == "any" {
 			for _, j := range seen[field.Name] {
 				if i == j {
 					continue
 				}
 				otherField := gs.Fields[j]
-				if otherField.Type != field.Type {
+				if !goast.Equal(otherField.Type, field.Type) {
 					field.Type = otherField.Type
 				}
 				gs.Fields[i] = field
@@ -483,10 +484,11 @@ func columnsToStruct(req *plugin.GenerateRequest, options *opts.Options, name st
 func checkIncompatibleFieldTypes(fields []Field) error {
 	fieldTypes := map[string]string{}
 	for _, field := range fields {
+		typ := goast.String(field.Type)
 		if fieldType, found := fieldTypes[field.Name]; !found {
-			fieldTypes[field.Name] = field.Type
-		} else if field.Type != fieldType {
-			return fmt.Errorf("named param %s has incompatible types: %s, %s", field.Name, field.Type, fieldType)
+			fieldTypes[field.Name] = typ
+		} else if typ != fieldType {
+			return fmt.Errorf("named param %s has incompatible types: %s, %s", field.Name, typ, fieldType)
 		}
 	}
 	return nil

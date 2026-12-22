@@ -23,47 +23,46 @@ func (g *generator) queryFile(source string) *goast.File {
 			if !g.SQLDriver.IsPGX() {
 				fields = q.Arg.UniqueFields()
 			}
-			f.Decls = append(f.Decls, structDecl(q.Arg.Type(), fields))
+			f.Decls = append(f.Decls, structDecl(q.Arg.Struct.Name, fields))
 		}
 		if q.Ret.EmitStruct() {
-			f.Decls = append(f.Decls, structDecl(q.Ret.Type(), q.Ret.Struct.Fields))
+			f.Decls = append(f.Decls, structDecl(q.Ret.Struct.Name, q.Ret.Struct.Fields))
 		}
 		if typ := g.queryType(q); typ != nil {
 			f.Decls = append(f.Decls, queriesMethod(q.Comments, q.MethodName, typ, g.queryBody(q)...))
 		}
 	}
-	g.transform(f)
-	return f
+	return g.transform(f)
 }
 
 // queryType is the signature of the method that runs the query, or nil if the
 // query's command doesn't have one with this driver.
 func (g *generator) queryType(q Query) *goast.FuncType {
-	var results []string
+	var results []goast.Expr
 	switch q.Cmd {
 	case metadata.CmdOne:
-		results = []string{q.Ret.DefineType(), "error"}
+		results = []goast.Expr{q.Ret.DefineType(), goast.Name("error")}
 	case metadata.CmdMany:
-		results = []string{"[]" + q.Ret.DefineType(), "error"}
+		results = []goast.Expr{goast.SliceOf(q.Ret.DefineType()), goast.Name("error")}
 	case metadata.CmdExec:
-		results = []string{"error"}
+		results = goast.Names("error")
 	case metadata.CmdExecRows:
-		results = []string{"int64", "error"}
+		results = goast.Names("int64", "error")
 	case metadata.CmdExecLastId:
 		if g.SQLDriver.IsPGX() {
 			return nil
 		}
-		results = []string{"int64", "error"}
+		results = goast.Names("int64", "error")
 	case metadata.CmdExecResult:
 		if g.SQLDriver.IsPGX() {
-			results = []string{"pgconn.CommandTag", "error"}
+			results = goast.Names("pgconn.CommandTag", "error")
 		} else {
-			results = []string{"sql.Result", "error"}
+			results = goast.Names("sql.Result", "error")
 		}
 	default:
 		return nil
 	}
-	return goast.Signature(ctxParams(q.Arg.methodParams()...), results...)
+	return &goast.FuncType{Params: ctxParams(q.Arg.methodParams()...), Results: results}
 }
 
 func (g *generator) queryBody(q Query) []goast.Stmt {
@@ -91,8 +90,8 @@ func (g *generator) queryBody(q Query) []goast.Stmt {
 
 func (g *generator) oneBody(q Query, call goast.Expr) []goast.Stmt {
 	body := []goast.Stmt{goast.Define("row", call)}
-	if q.Arg.Pair() != q.Ret.Pair() || q.Arg.DefineType() != q.Ret.DefineType() {
-		body = append(body, goast.Var(q.Ret.Name, goast.Type(q.Ret.Type()), nil))
+	if q.Arg.Pair() != q.Ret.Pair() || !goast.Equal(q.Arg.DefineType(), q.Ret.DefineType()) {
+		body = append(body, goast.Var(q.Ret.Name, q.Ret.Type(), nil))
 	}
 	body = append(body, goast.Define("err", scan("row", q)))
 	if g.Options.WrapErrors {
@@ -109,7 +108,7 @@ func (g *generator) manyBody(q Query, call goast.Expr) []goast.Stmt {
 		&goast.DeferStmt{Call: goast.Call("rows.Close")},
 		g.newItems(q),
 		&goast.ForStmt{Cond: goast.Call("rows.Next"), Body: []goast.Stmt{
-			goast.Var(q.Ret.Name, goast.Type(q.Ret.Type()), nil),
+			goast.Var(q.Ret.Name, q.Ret.Type(), nil),
 			ifErrFrom(scan("rows", q), fail()...),
 			goast.Assign("items", goast.Call("append", goast.Name("items"), q.Ret.ReturnName())),
 		}},
@@ -167,7 +166,7 @@ func (g *generator) wrapErr(q Query) goast.Expr {
 
 // rewrapErr replaces err with the wrapped error if it isn't nil.
 func (g *generator) rewrapErr(q Query) goast.Stmt {
-	return goast.If(notNil("err"), goast.Assign("err", g.wrapErr(q)))
+	return goast.If(notNil(goast.Name("err")), goast.Assign("err", g.wrapErr(q)))
 }
 
 // runQuery is the call that runs the query, and the statements that have to
@@ -187,7 +186,7 @@ func (g *generator) runQuery(q Query) ([]goast.Stmt, goast.Expr) {
 
 	args := goast.Names("ctx", q.ConstantName)
 	if g.emitPrepared() {
-		args = goast.Names("ctx", "q."+q.FieldName, q.ConstantName)
+		args = []goast.Expr{goast.Name("ctx"), preparedStmt(q), goast.Name(q.ConstantName)}
 	}
 	params := q.Arg.Params()
 	return nil, hang(goast.Call(g.runMethod(q), append(args, params...)...), len(params))
@@ -221,7 +220,7 @@ func expandSlices(q Query) []goast.Stmt {
 	if q.Arg.Struct == nil {
 		// A single argument isn't packed in a struct. It has to be a slice,
 		// since the query has one.
-		return append(body, expandSlice(q.Arg.Name, q.Arg.Column.Name))
+		return append(body, expandSlice(goast.Name(q.Arg.Name), q.Arg.Column.Name))
 	}
 	for _, f := range q.Arg.Struct.Fields {
 		arg := q.Arg.VariableForField(f)
@@ -234,18 +233,18 @@ func expandSlices(q Query) []goast.Stmt {
 	return body
 }
 
-func expandSlice(arg, column string) goast.Stmt {
-	length := func() goast.Expr { return goast.Call("len", goast.Name(arg)) }
+func expandSlice(arg goast.Expr, column string) goast.Stmt {
+	length := goast.Call("len", arg)
 	replace := func(with goast.Expr) goast.Stmt {
 		return goast.Assign("query", goast.Call("strings.Replace",
 			goast.Name("query"), verbatim("/*SLICE:"+column+"*/?"), with, goast.Int(1)))
 	}
 	return &goast.IfStmt{
-		Cond: goast.Binary(length(), token.GTR, goast.Int(0)),
+		Cond: goast.Binary(length, token.GTR, goast.Int(0)),
 		Body: []goast.Stmt{
-			&goast.RangeStmt{Key: "_", Value: "v", X: goast.Name(arg), Body: []goast.Stmt{appendParam("v")}},
+			&goast.RangeStmt{Key: "_", Value: "v", X: arg, Body: []goast.Stmt{appendParam(goast.Name("v"))}},
 			replace(&goast.SliceExpr{
-				X:   goast.Call("strings.Repeat", goast.Str(",?"), length()),
+				X:   goast.Call("strings.Repeat", goast.Str(",?"), length),
 				Low: goast.Int(1),
 			}),
 		},
@@ -253,6 +252,6 @@ func expandSlice(arg, column string) goast.Stmt {
 	}
 }
 
-func appendParam(arg string) goast.Stmt {
-	return goast.Assign("queryParams", goast.Call("append", goast.Names("queryParams", arg)...))
+func appendParam(arg goast.Expr) goast.Stmt {
+	return goast.Assign("queryParams", goast.Call("append", goast.Name("queryParams"), arg))
 }

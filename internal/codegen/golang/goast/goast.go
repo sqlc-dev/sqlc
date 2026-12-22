@@ -14,7 +14,7 @@
 // package where they read better than a composite literal:
 //
 //	&goast.FuncDecl{
-//		Recv: goast.NewParam("q", "*Queries"),
+//		Recv: goast.NewParam("q", goast.Ptr(goast.Name("Queries"))),
 //		Name: "Ping",
 //		Type: goast.Signature(goast.Params("ctx", "context.Context"), "error"),
 //		Body: []goast.Stmt{
@@ -23,11 +23,9 @@
 //		},
 //	}
 //
-// Every node has one place in the tree. To use an expression twice, build it
-// twice, or a transform that changes one use changes the other as well.
-//
-// Transforms change the tree with [Inspect] and [Rewrite], and [Format]
-// renders it as gofmt'd source.
+// [Inspect] looks through a tree, [Rewrite] transforms it, and [Format] renders
+// it as gofmt'd source. Rewrite makes a new tree and leaves the old one alone,
+// so a node, such as a column's type, can be used in more than one place.
 package goast
 
 import "go/token"

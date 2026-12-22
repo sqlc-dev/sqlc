@@ -23,7 +23,7 @@ func everyNode() *File {
 			&TypeDecl{Name: "R", Type: Type("struct{}")},
 			Var("v", Name("int"), Int(1)),
 			&FuncDecl{
-				Recv: NewParam("s", "*S"),
+				Recv: NewParam("s", Ptr(Name("S"))),
 				Name: "F",
 				Type: Signature(Params("x", "any"), "error"),
 				Body: []Stmt{
@@ -71,43 +71,56 @@ func TestWalkReachesEveryNode(t *testing.T) {
 	f := everyNode()
 	want := map[Node]bool{}
 	nodes(reflect.ValueOf(f), want)
+	before, err := Format(f)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	inspected, rewritten := map[Node]bool{}, map[Node]bool{}
+	inspected := map[Node]bool{}
 	Inspect(f, func(n Node) bool {
 		inspected[n] = true
 		return true
-	})
-	Rewrite(f, func(n Node) Node {
-		rewritten[n] = true
-		return n
 	})
 	for n := range want {
 		if !inspected[n] {
 			t.Errorf("Inspect missed %T %+v", n, n)
 		}
-		if !rewritten[n] {
-			t.Errorf("Rewrite missed %T %+v", n, n)
+	}
+
+	// Rewrite makes a new tree, which has none of the nodes of the old one.
+	got := map[Node]bool{}
+	rewritten := Rewrite(f, func(n Node) Node { return n }).(*File)
+	nodes(reflect.ValueOf(rewritten), got)
+	if len(got) != len(want) {
+		t.Errorf("Rewrite made %d nodes out of %d", len(got), len(want))
+	}
+	for n := range got {
+		// All pointers to an empty struct may be equal.
+		if _, empty := n.(*ContinueStmt); !empty && want[n] {
+			t.Errorf("Rewrite kept %T %+v", n, n)
 		}
 	}
-	if _, err := Format(f); err != nil {
-		t.Errorf("Format failed after rewriting nothing: %s", err)
+	if after, err := Format(rewritten); err != nil || string(after) != string(before) {
+		t.Errorf("rewriting nothing changed the file: %v\n%s", err, after)
 	}
 }
 
 func TestRewrite(t *testing.T) {
+	// The type is one node, used twice.
+	typ := Type("old.T")
 	f := &File{Package: "p", Decls: []Decl{&FuncDecl{
 		Name: "f",
-		Type: Signature(Params("a", "old.T", "b", "int"), "old.T"),
+		Type: &FuncType{Params: []*Param{NewParam("a", typ), NewParam("b", Name("int"))}, Results: []Expr{typ}},
 		Body: []Stmt{
 			&ExprStmt{X: Call("log")},
 			Return(Call("old.New", Name("a"))),
 		},
 	}}}
-	Rewrite(f, func(n Node) Node {
+	rewritten := Rewrite(f, func(n Node) Node {
 		switch n := n.(type) {
 		case *Ident:
 			if n.Name == "old" {
-				return Name("new")
+				n.Name = "new"
 			}
 		case *Param:
 			if n.Name == "b" {
@@ -117,13 +130,21 @@ func TestRewrite(t *testing.T) {
 			return nil
 		}
 		return n
-	})
-	got, err := Format(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := "package p\n\nfunc f(a new.T) new.T {\n\treturn new.New(a)\n}\n"
-	if string(got) != want {
-		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}).(*File)
+
+	for _, tc := range []struct {
+		file *File
+		want string
+	}{
+		{rewritten, "package p\n\nfunc f(a new.T) new.T {\n\treturn new.New(a)\n}\n"},
+		{f, "package p\n\nfunc f(a old.T, b int) old.T {\n\tlog()\n\treturn old.New(a)\n}\n"},
+	} {
+		got, err := Format(tc.file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != tc.want {
+			t.Errorf("got:\n%s\nwant:\n%s", got, tc.want)
+		}
 	}
 }

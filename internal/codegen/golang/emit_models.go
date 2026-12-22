@@ -24,7 +24,7 @@ func modelStruct(s Struct) goast.Decl {
 		typ.Fields = append(typ.Fields, &goast.Field{
 			Doc:  schemaComment(f.Comment),
 			Name: f.Name,
-			Type: goast.Type(f.Type),
+			Type: f.Type,
 			Tag:  f.Tag(),
 		})
 	}
@@ -86,7 +86,7 @@ func enumScan(e Enum) goast.Decl {
 		}
 	}
 	return &goast.FuncDecl{
-		Recv: goast.NewParam("e", "*"+e.Name),
+		Recv: goast.NewParam("e", goast.Ptr(goast.Name(e.Name))),
 		Name: "Scan",
 		Type: goast.Signature(goast.Params("src", "any"), "error"),
 		Body: []goast.Stmt{
@@ -124,16 +124,20 @@ func nullEnumStruct(e Enum) goast.Decl {
 func nullEnumScan(e Enum) goast.Decl {
 	return &goast.FuncDecl{
 		Doc:  goast.Comment("Scan implements the Scanner interface."),
-		Recv: goast.NewParam("ns", "*Null"+e.Name),
+		Recv: goast.NewParam("ns", goast.Ptr(goast.Name("Null"+e.Name))),
 		Name: "Scan",
 		Type: goast.Signature(goast.Params("value", "any"), "error"),
 		Body: []goast.Stmt{
 			goast.If(goast.Binary(goast.Name("value"), token.EQL, goast.Name("nil")),
-				goast.Assign("ns."+e.Name+", ns.Valid", goast.Str(""), goast.Name("false")),
+				&goast.AssignStmt{
+					Lhs: []goast.Expr{goast.Select(goast.Name("ns"), e.Name), goast.Name("ns.Valid")},
+					Tok: token.ASSIGN,
+					Rhs: []goast.Expr{goast.Str(""), goast.Name("false")},
+				},
 				goast.Return(goast.Name("nil")),
 			),
 			goast.Assign("ns.Valid", goast.Name("true")),
-			goast.Return(goast.Call("ns."+e.Name+".Scan", goast.Name("value"))),
+			goast.Return(goast.CallMethod(goast.Select(goast.Name("ns"), e.Name), "Scan", goast.Name("value"))),
 		},
 	}
 }
@@ -141,21 +145,21 @@ func nullEnumScan(e Enum) goast.Decl {
 func nullEnumValue(e Enum) goast.Decl {
 	return &goast.FuncDecl{
 		Doc:  goast.Comment("Value implements the driver Valuer interface."),
-		Recv: goast.NewParam("ns", "Null"+e.Name),
+		Recv: goast.NewParam("ns", goast.Name("Null"+e.Name)),
 		Name: "Value",
 		Type: goast.Signature(nil, "driver.Value", "error"),
 		Body: []goast.Stmt{
 			goast.If(goast.Not(goast.Name("ns.Valid")),
 				goast.Return(goast.Names("nil", "nil")...),
 			),
-			goast.Return(goast.Call("string", goast.Name("ns."+e.Name)), goast.Name("nil")),
+			goast.Return(goast.Call("string", goast.Select(goast.Name("ns"), e.Name)), goast.Name("nil")),
 		},
 	}
 }
 
 func enumValid(e Enum) goast.Decl {
 	return &goast.FuncDecl{
-		Recv: goast.NewParam("e", e.Name),
+		Recv: goast.NewParam("e", goast.Name(e.Name)),
 		Name: "Valid",
 		Type: goast.Signature(nil, "bool"),
 		Body: []goast.Stmt{
@@ -173,11 +177,12 @@ func enumValid(e Enum) goast.Decl {
 }
 
 func allEnumValues(e Enum) goast.Decl {
+	values := goast.SliceOf(goast.Name(e.Name))
 	return &goast.FuncDecl{
 		Name: "All" + e.Name + "Values",
-		Type: goast.Signature(nil, "[]"+e.Name),
+		Type: &goast.FuncType{Results: []goast.Expr{values}},
 		Body: []goast.Stmt{goast.Return(&goast.CompositeLit{
-			Type:      goast.Type("[]" + e.Name),
+			Type:      values,
 			Elts:      enumConstants(e),
 			Multiline: true,
 		})},

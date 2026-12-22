@@ -3,6 +3,7 @@ package golang
 import (
 	"strings"
 
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
 	"github.com/sqlc-dev/sqlc/internal/plugin"
 )
@@ -61,12 +62,12 @@ func typeExprLastArg(t *plugin.TypeExpr) *plugin.TypeExpr {
 // nullableGoType is typ for a value that cannot be null, and for one that
 // can, a pointer to it when the options say so or when nullTyp, the
 // Null-prefixed wrapper the type has, is empty.
-func nullableGoType(options *opts.Options, nullable bool, typ, nullTyp string) string {
+func nullableGoType(options *opts.Options, nullable bool, typ, nullTyp string) goast.Expr {
 	if !nullable {
-		return typ
+		return goast.Type(typ)
 	}
 	if options.EmitPointersForNullTypes || nullTyp == "" {
-		return "*" + typ
+		return goast.Ptr(goast.Type(typ))
 	}
-	return nullTyp
+	return goast.Name(nullTyp)
 }

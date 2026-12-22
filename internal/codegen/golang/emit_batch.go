@@ -23,12 +23,14 @@ func (g *generator) batchFile(name string) *goast.File {
 			f.Decls = append(f.Decls, g.batchDecls(q)...)
 		}
 	}
-	g.transform(f)
-	return f
+	return g.transform(f)
 }
 
 func batchType(q Query) *goast.FuncType {
-	return goast.Signature(ctxParams(q.Arg.sliceParams()...), "*"+batchResults(q))
+	return &goast.FuncType{
+		Params:  ctxParams(q.Arg.sliceParams()...),
+		Results: []goast.Expr{goast.Ptr(goast.Name(batchResults(q)))},
+	}
 }
 
 // batchResults is the name of the type the query's method returns.
@@ -46,10 +48,10 @@ func (g *generator) batchDecls(q Query) []goast.Decl {
 		}}},
 	}
 	if q.Arg.Struct != nil {
-		decls = append(decls, structDecl(q.Arg.Type(), q.Arg.Struct.Fields))
+		decls = append(decls, structDecl(q.Arg.Struct.Name, q.Arg.Struct.Fields))
 	}
 	if q.Ret.EmitStruct() {
-		decls = append(decls, structDecl(q.Ret.Type(), q.Ret.Struct.Fields))
+		decls = append(decls, structDecl(q.Ret.Struct.Name, q.Ret.Struct.Fields))
 	}
 	decls = append(decls, sendBatch(q))
 	switch q.Cmd {
@@ -69,13 +71,12 @@ func (g *generator) batchDecls(q Query) []goast.Decl {
 // sendBatch builds the query's method, which queues the query once for each
 // argument.
 func sendBatch(q Query) goast.Decl {
-	arg := func() goast.Expr { return goast.Name("a") }
 	queue := goast.Call("batch.Queue", goast.Names(q.ConstantName, "vals")...)
 	queue.Ellipsis = true
 	return queriesMethod(q.Comments, q.MethodName, batchType(q),
 		goast.Define("batch", goast.Addr(&goast.CompositeLit{Type: goast.Name("pgx.Batch")})),
 		&goast.RangeStmt{Key: "_", Value: "a", X: goast.Name(q.Arg.Name), Body: []goast.Stmt{
-			goast.Define("vals", rowValues(q, arg)),
+			goast.Define("vals", rowValues(q, goast.Name("a"))),
 			&goast.ExprStmt{X: queue},
 		}},
 		goast.Define("br", goast.Call("q.db.SendBatch", goast.Names("ctx", "batch")...)),
@@ -92,7 +93,7 @@ func sendBatch(q Query) goast.Decl {
 
 func batchMethod(q Query, name string, typ *goast.FuncType, body ...goast.Stmt) goast.Decl {
 	return &goast.FuncDecl{
-		Recv: goast.NewParam("b", "*"+batchResults(q)),
+		Recv: goast.NewParam("b", goast.Ptr(goast.Name(batchResults(q)))),
 		Name: name,
 		Type: typ,
 		Body: body,
@@ -100,11 +101,15 @@ func batchMethod(q Query, name string, typ *goast.FuncType, body ...goast.Stmt) 
 }
 
 // batchLoop builds a method that reads the results of a batch in order and
-// passes each one to f, a callback that takes params. The loop runs body for
-// each result.
-func batchLoop(q Query, name string, params []*goast.Param, body ...goast.Stmt) goast.Decl {
-	callback := &goast.Param{Name: "f", Type: &goast.FuncType{Params: params}}
-	return batchMethod(q, name, goast.Signature([]*goast.Param{callback}),
+// passes each one to f, a callback that takes the result's index, the values
+// read from it and an error. The loop runs body for each result.
+func batchLoop(q Query, name string, values []goast.Expr, body ...goast.Stmt) goast.Decl {
+	callback := &goast.FuncType{Params: goast.Params("", "int")}
+	for _, typ := range values {
+		callback.Params = append(callback.Params, goast.NewParam("", typ))
+	}
+	callback.Params = append(callback.Params, goast.Params("", "error")...)
+	return batchMethod(q, name, goast.Signature([]*goast.Param{goast.NewParam("f", callback)}),
 		&goast.DeferStmt{Call: goast.Call("b.br.Close")},
 		&goast.ForStmt{
 			Init: goast.Define("t", goast.Int(0)),
@@ -118,7 +123,7 @@ func batchLoop(q Query, name string, params []*goast.Param, body ...goast.Stmt) 
 // callBack calls the callback, which may be nil, with the result's index and
 // args.
 func callBack(args ...goast.Expr) goast.Stmt {
-	return goast.If(notNil("f"),
+	return goast.If(notNil(goast.Name("f")),
 		&goast.ExprStmt{X: goast.Call("f", append(goast.Names("t"), args...)...)},
 	)
 }
@@ -133,7 +138,7 @@ func skipClosed(args ...goast.Expr) goast.Stmt {
 }
 
 func batchExec(q Query) goast.Decl {
-	return batchLoop(q, "Exec", goast.Params("", "int", "", "error"),
+	return batchLoop(q, "Exec", nil,
 		skipClosed(),
 		goast.Define("_, err", goast.Call("b.br.Exec")),
 		callBack(goast.Name("err")),
@@ -146,13 +151,13 @@ func (g *generator) batchQuery(q Query) goast.Decl {
 		ifErr(goast.Name("err")),
 		&goast.DeferStmt{Call: goast.Call("rows.Close")},
 		&goast.ForStmt{Cond: goast.Call("rows.Next"), Body: []goast.Stmt{
-			goast.Var(q.Ret.Name, goast.Type(q.Ret.Type()), nil),
+			goast.Var(q.Ret.Name, q.Ret.Type(), nil),
 			ifErrFrom(scan("rows", q), goast.Name("err")),
 			goast.Assign("items", goast.Call("append", goast.Name("items"), q.Ret.ReturnName())),
 		}},
 		goast.Return(goast.Call("rows.Err")),
 	}}
-	return batchLoop(q, "Query", goast.Params("", "int", "", "[]"+q.Ret.DefineType(), "", "error"),
+	return batchLoop(q, "Query", []goast.Expr{goast.SliceOf(q.Ret.DefineType())},
 		g.newItems(q),
 		skipClosed(goast.Name("items")),
 		goast.Define("err", &goast.CallExpr{Fun: readRows}),
@@ -165,8 +170,8 @@ func batchQueryRow(q Query) goast.Decl {
 	if q.Ret.IsPointer() {
 		zero = goast.Name("nil")
 	}
-	return batchLoop(q, "QueryRow", goast.Params("", "int", "", q.Ret.DefineType(), "", "error"),
-		goast.Var(q.Ret.Name, goast.Type(q.Ret.Type()), nil),
+	return batchLoop(q, "QueryRow", []goast.Expr{q.Ret.DefineType()},
+		goast.Var(q.Ret.Name, q.Ret.Type(), nil),
 		skipClosed(zero),
 		goast.Define("row", goast.Call("b.br.QueryRow")),
 		goast.Define("err", scan("row", q)),

@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
 	"github.com/sqlc-dev/sqlc/internal/plugin"
 )
@@ -16,7 +17,7 @@ type Field struct {
 	// ParamName is the name of the placeholder a parameter is bound by,
 	// when the query names it; empty otherwise and for row fields.
 	ParamName string
-	Type      string
+	Type      goast.Expr
 	Tags      map[string]string
 	Comment   string
 	Column    *plugin.Column

@@ -18,12 +18,11 @@ func (g *generator) querierFile(string) *goast.File {
 	f.Decls = []goast.Decl{
 		&goast.TypeDecl{Name: "Querier", Type: querier},
 		goast.Var("_", goast.Name("Querier"), &goast.CallExpr{
-			Fun:  &goast.ParenExpr{X: goast.Type("*Queries")},
+			Fun:  &goast.ParenExpr{X: goast.Ptr(goast.Name("Queries"))},
 			Args: goast.Names("nil"),
 		}),
 	}
-	g.transform(f)
-	return f
+	return g.transform(f)
 }
 
 // methodType is the signature of the query's method in the Querier interface,

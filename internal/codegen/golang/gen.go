@@ -234,7 +234,7 @@ func checkNoTimesForMySQLCopyFrom(queries []Query) error {
 			continue
 		}
 		for _, f := range q.Arg.CopyFromMySQLFields() {
-			if f.Type == "time.Time" {
+			if goast.String(f.Type) == "time.Time" {
 				return fmt.Errorf("values with a timezone are not yet supported")
 			}
 		}
@@ -245,14 +245,12 @@ func checkNoTimesForMySQLCopyFrom(queries []Query) error {
 func filterUnusedStructs(enums []Enum, structs []Struct, queries []Query, qualifier string) ([]Enum, []Struct) {
 	keepTypes := make(map[string]struct{})
 
-	keep := func(t string) {
-		keepTypes[t] = struct{}{}
+	keep := func(t goast.Expr) {
+		keepTypes[goast.String(t)] = struct{}{}
 		// Also store the bare type name so that lookups against
 		// bare struct/enum names match even when types have been
 		// qualified with the models package prefix (e.g. "model.User").
-		if bare := stripQualifier(t, qualifier); bare != t {
-			keepTypes[bare] = struct{}{}
-		}
+		keepTypes[goast.String(stripQualifier(t, qualifier))] = struct{}{}
 	}
 
 	for _, query := range queries {
@@ -268,7 +266,11 @@ func filterUnusedStructs(enums []Enum, structs []Struct, queries []Query, qualif
 			keep(query.Ret.Type())
 			if query.Ret.IsStruct() {
 				for _, field := range query.Ret.Struct.Fields {
-					keep(strings.TrimPrefix(field.Type, "[]"))
+					if slice, ok := field.Type.(*goast.ArrayType); ok && slice.Len == nil {
+						keep(slice.Elem)
+					} else {
+						keep(field.Type)
+					}
 					for _, embedField := range field.EmbedFields {
 						keep(embedField.Type)
 					}
@@ -281,7 +283,7 @@ func filterUnusedStructs(enums []Enum, structs []Struct, queries []Query, qualif
 	for _, enum := range enums {
 		_, keep := keepTypes[enum.Name]
 		_, keepNull := keepTypes["Null"+enum.Name]
-		_, keepPointer := keepTypes["*"+enum.Name]
+		_, keepPointer := keepTypes[goast.String(goast.Ptr(goast.Name(enum.Name)))]
 		if keep || keepNull || keepPointer {
 			keepEnums = append(keepEnums, enum)
 		}

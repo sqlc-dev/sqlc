@@ -20,8 +20,7 @@ func (g *generator) copyfromFile(name string) *goast.File {
 			f.Decls = append(f.Decls, mysqlCopyFrom(q)...)
 		}
 	}
-	g.transform(f)
-	return f
+	return g.transform(f)
 }
 
 func copyFromType(q Query) *goast.FuncType {
@@ -32,26 +31,24 @@ func copyFromType(q Query) *goast.FuncType {
 // passes to CopyFrom.
 func pgxCopyFrom(q Query) []goast.Decl {
 	iterator := "iteratorFor" + q.MethodName
-	method := func(recv, name string, typ *goast.FuncType, body ...goast.Stmt) goast.Decl {
+	method := func(recv goast.Expr, name string, typ *goast.FuncType, body ...goast.Stmt) goast.Decl {
 		return &goast.FuncDecl{Recv: goast.NewParam("r", recv), Name: name, Type: typ, Body: body}
 	}
-	firstRow := func() goast.Expr {
-		return &goast.IndexExpr{X: goast.Name("r.rows"), Indices: []goast.Expr{goast.Int(0)}}
-	}
+	firstRow := &goast.IndexExpr{X: goast.Name("r.rows"), Indices: []goast.Expr{goast.Int(0)}}
 	restRows := &goast.SliceExpr{X: goast.Name("r.rows"), Low: goast.Int(1)}
-	rowCount := func() goast.Expr { return goast.Call("len", goast.Name("r.rows")) }
+	rowCount := goast.Call("len", goast.Name("r.rows"))
 
 	return []goast.Decl{
 		&goast.TypeDecl{
 			Doc:  goast.Comment(iterator + " implements pgx.CopyFromSource."),
 			Name: iterator,
 			Type: &goast.StructType{Fields: []*goast.Field{
-				{Name: "rows", Type: goast.Type("[]" + q.Arg.DefineType())},
+				{Name: "rows", Type: goast.SliceOf(q.Arg.DefineType())},
 				{Name: "skippedFirstNextCall", Type: goast.Name("bool")},
 			}},
 		},
-		method("*"+iterator, "Next", goast.Signature(nil, "bool"),
-			goast.If(goast.Binary(rowCount(), token.EQL, goast.Int(0)),
+		method(goast.Ptr(goast.Name(iterator)), "Next", goast.Signature(nil, "bool"),
+			goast.If(goast.Binary(rowCount, token.EQL, goast.Int(0)),
 				goast.Return(goast.Name("false")),
 			),
 			goast.If(goast.Not(goast.Name("r.skippedFirstNextCall")),
@@ -59,12 +56,12 @@ func pgxCopyFrom(q Query) []goast.Decl {
 				goast.Return(goast.Name("true")),
 			),
 			goast.Assign("r.rows", restRows),
-			goast.Return(goast.Binary(rowCount(), token.GTR, goast.Int(0))),
+			goast.Return(goast.Binary(rowCount, token.GTR, goast.Int(0))),
 		),
-		method(iterator, "Values", goast.Signature(nil, "[]any", "error"),
+		method(goast.Name(iterator), "Values", goast.Signature(nil, "[]any", "error"),
 			goast.Return(rowValues(q, firstRow), goast.Name("nil")),
 		),
-		method(iterator, "Err", goast.Signature(nil, "error"),
+		method(goast.Name(iterator), "Err", goast.Signature(nil, "error"),
 			goast.Return(goast.Name("nil")),
 		),
 		queriesMethod(q.Comments, q.MethodName, copyFromType(q),
@@ -74,7 +71,7 @@ func pgxCopyFrom(q Query) []goast.Decl {
 				q.Arg.ColumnNamesAsGoSlice(),
 				goast.Addr(&goast.CompositeLit{
 					Type: goast.Name(iterator),
-					Elts: []goast.Expr{keyValue("rows", q.Arg.Name)},
+					Elts: []goast.Expr{keyValue("rows", goast.Name(q.Arg.Name))},
 				}),
 			)),
 		),
@@ -83,14 +80,14 @@ func pgxCopyFrom(q Query) []goast.Decl {
 
 // rowValues is the []any with the values of a row, one element of the slice
 // that the query's method takes.
-func rowValues(q Query, row func() goast.Expr) goast.Expr {
+func rowValues(q Query, row goast.Expr) goast.Expr {
 	values := &goast.CompositeLit{Type: goast.Type("[]any"), Multiline: true}
 	if q.Arg.Struct == nil {
-		values.Elts = []goast.Expr{row()}
+		values.Elts = []goast.Expr{row}
 		return values
 	}
 	for _, f := range q.Arg.Struct.Fields {
-		values.Elts = append(values.Elts, &goast.SelectorExpr{X: row(), Sel: f.Name})
+		values.Elts = append(values.Elts, goast.Select(row, f.Name))
 	}
 	return values
 }
@@ -116,17 +113,17 @@ func mysqlCopyFrom(q Query) []goast.Decl {
 	var appends []goast.Stmt
 	for _, f := range fields {
 		method := "e.AppendValue"
-		switch f.Type {
+		switch goast.String(f.Type) {
 		case "string":
 			method = "e.AppendString"
 		case "[]byte", "json.RawMessage":
 			method = "e.AppendBytes"
 		}
-		value := "row"
+		value := goast.Name("row")
 		if q.Arg.Struct != nil {
-			value = "row." + f.Name
+			value = goast.Select(value, f.Name)
 		}
-		appends = append(appends, &goast.ExprStmt{X: goast.Call(method, goast.Name(value))})
+		appends = append(appends, &goast.ExprStmt{X: goast.Call(method, value)})
 	}
 
 	load := "LOAD DATA LOCAL INFILE '%s' INTO TABLE " + q.TableIdentifierForMySQL() +

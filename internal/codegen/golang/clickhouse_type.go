@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
 	"github.com/sqlc-dev/sqlc/internal/plugin"
 )
@@ -24,7 +25,7 @@ import (
 // A nullable parameter is therefore a pointer, which the driver sends as
 // NULL when nil, and the types without a plain Go form are strings, which
 // the server parses as the placeholder's type.
-func clickhouseType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool) string {
+func clickhouseType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool) goast.Expr {
 	t, nullable := columnType(col)
 	return clickhouseGoType(options, t, nullable, false, param)
 }
@@ -34,9 +35,9 @@ func clickhouseType(req *plugin.GenerateRequest, options *opts.Options, col *plu
 // column's own nullability is scanned into, so the wrappers are not used.
 // A parameter, where param is set, takes the pointer form too, and is
 // typed at its top level for the text the driver sends.
-func clickhouseGoType(options *opts.Options, t *plugin.TypeExpr, nullable, nested, param bool) string {
+func clickhouseGoType(options *opts.Options, t *plugin.TypeExpr, nullable, nested, param bool) goast.Expr {
 	param = param && !nested
-	null := func(typ, nullTyp string) string {
+	null := func(typ, nullTyp string) goast.Expr {
 		if nested || param {
 			nullTyp = ""
 		}
@@ -44,7 +45,7 @@ func clickhouseGoType(options *opts.Options, t *plugin.TypeExpr, nullable, neste
 	}
 	// text is the type of a value the driver would send quoted: a string
 	// for a parameter, typ otherwise.
-	text := func(typ, nullTyp string) string {
+	text := func(typ, nullTyp string) goast.Expr {
 		if param {
 			return null("string", "")
 		}
@@ -56,7 +57,7 @@ func clickhouseGoType(options *opts.Options, t *plugin.TypeExpr, nullable, neste
 		if inner := typeExprArg(t, 0); inner != nil {
 			return clickhouseGoType(options, inner, true, nested, param)
 		}
-		return "any"
+		return goast.Name("any")
 
 	// The driver hands database/sql a Nullable value as a pointer, and
 	// dereferences it only when Nullable is the column's outermost type.
@@ -68,36 +69,39 @@ func clickhouseGoType(options *opts.Options, t *plugin.TypeExpr, nullable, neste
 			wrapped := nullable || t.Nullable || inner.Nullable
 			return clickhouseGoType(options, inner, wrapped, nested || wrapped, param)
 		}
-		return "any"
+		return goast.Name("any")
 
 	case "simpleaggregatefunction":
 		if inner := typeExprLastArg(t); inner != nil {
 			wrapped := nullable || t.Nullable || inner.Nullable
 			return clickhouseGoType(options, inner, wrapped, nested || wrapped, param)
 		}
-		return "any"
+		return goast.Name("any")
 
 	case "array":
 		elem := typeExprArg(t, 0)
 		if elem == nil {
-			return "[]any"
+			return goast.Type("[]any")
 		}
-		return "[]" + clickhouseGoType(options, elem, elem.Nullable, true, false)
+		return goast.SliceOf(clickhouseGoType(options, elem, elem.Nullable, true, false))
 
 	case "map":
 		key, value := typeExprArg(t, 0), typeExprArg(t, 1)
 		if key == nil || value == nil {
-			return "map[string]any"
+			return goast.Type("map[string]any")
 		}
-		return "map[" + clickhouseGoType(options, key, false, true, false) + "]" + clickhouseGoType(options, value, value.Nullable, true, false)
+		return goast.MapOf(
+			clickhouseGoType(options, key, false, true, false),
+			clickhouseGoType(options, value, value.Nullable, true, false),
+		)
 
 	case "tuple":
 		for _, arg := range t.GetArgs() {
 			if arg.GetLabel() != "" {
-				return "map[string]any"
+				return goast.Type("map[string]any")
 			}
 		}
-		return "[]any"
+		return goast.Type("[]any")
 
 	case "bool":
 		return null("bool", "sql.NullBool")
@@ -130,7 +134,7 @@ func clickhouseGoType(options *opts.Options, t *plugin.TypeExpr, nullable, neste
 		if param {
 			return null("string", "")
 		}
-		return "*big.Int"
+		return goast.Type("*big.Int")
 
 	case "float32", "bfloat16":
 		return null("float32", "sql.NullFloat64")
@@ -175,6 +179,6 @@ func clickhouseGoType(options *opts.Options, t *plugin.TypeExpr, nullable, neste
 		return null("orb.MultiPolygon", "")
 
 	default:
-		return "any"
+		return goast.Name("any")
 	}
 }

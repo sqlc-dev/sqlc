@@ -18,13 +18,23 @@ func Comment(text string) Doc {
 	return lines
 }
 
-// Name is a possibly qualified name: "err", "q.db" or "sql.Named".
+// Name is a possibly qualified name: "err", "q.db" or "sql.Named". It is for
+// a name that is spelled out in the generator. Use [Select] to pick a field or
+// a method whose name comes from somewhere else.
 func Name(name string) Expr {
 	first, rest, _ := strings.Cut(name, ".")
 	var x Expr = &Ident{Name: first}
 	for rest != "" {
 		first, rest, _ = strings.Cut(rest, ".")
 		x = &SelectorExpr{X: x, Sel: first}
+	}
+	return x
+}
+
+// Select is x followed by a selector for each of the names: x.name1.name2.
+func Select(x Expr, names ...string) Expr {
+	for _, name := range names {
+		x = &SelectorExpr{X: x, Sel: name}
 	}
 	return x
 }
@@ -38,20 +48,19 @@ func Names(names ...string) []Expr {
 	return out
 }
 
-// Type is the type written as src, such as "map[string]*time.Time".
+// Type is the type written as src, such as "map[string]*time.Time". It is for
+// a type that is spelled out in the generator or its configuration. Build a
+// type out of others with [Ptr], [SliceOf] and [MapOf].
 func Type(src string) Expr {
 	x, err := parser.ParseExpr(src)
 	if err != nil {
 		// Whatever is wrong with it, Format reports in context.
 		return &Raw{Text: src}
 	}
-	if t, ok := convertType(x); ok {
-		return t
-	}
-	return &Raw{Text: src}
+	return convertType(src, x)
 }
 
-// Types is a list of types.
+// Types is a list of types, each written as Go source.
 func Types(srcs ...string) []Expr {
 	out := make([]Expr, len(srcs))
 	for i, src := range srcs {
@@ -60,54 +69,52 @@ func Types(srcs ...string) []Expr {
 	return out
 }
 
-func convertType(x ast.Expr) (Expr, bool) {
+// convertType converts x, which was parsed from src. A part of it that has no
+// node of its own is kept as source.
+func convertType(src string, x ast.Expr) Expr {
+	convert := func(x ast.Expr) Expr { return convertType(src, x) }
 	switch x := x.(type) {
 	case *ast.Ident:
-		return &Ident{Name: x.Name}, true
+		return &Ident{Name: x.Name}
 	case *ast.BasicLit:
-		return &BasicLit{Text: x.Value}, true
+		return &BasicLit{Text: x.Value}
 	case *ast.SelectorExpr:
-		pkg, ok := convertType(x.X)
-		return &SelectorExpr{X: pkg, Sel: x.Sel.Name}, ok
+		return &SelectorExpr{X: convert(x.X), Sel: x.Sel.Name}
 	case *ast.StarExpr:
-		elem, ok := convertType(x.X)
-		return &StarExpr{X: elem}, ok
+		return Ptr(convert(x.X))
 	case *ast.ArrayType:
-		elem, ok := convertType(x.Elt)
-		if !ok || x.Len == nil {
-			return &ArrayType{Elem: elem}, ok
+		if x.Len == nil {
+			return SliceOf(convert(x.Elt))
 		}
-		n, ok := convertType(x.Len)
-		return &ArrayType{Len: n, Elem: elem}, ok
+		return &ArrayType{Len: convert(x.Len), Elem: convert(x.Elt)}
 	case *ast.MapType:
-		key, ok := convertType(x.Key)
-		if !ok {
-			return nil, false
-		}
-		value, ok := convertType(x.Value)
-		return &MapType{Key: key, Value: value}, ok
+		return MapOf(convert(x.Key), convert(x.Value))
 	case *ast.IndexExpr:
-		return convertGeneric(x.X, x.Index)
+		return &IndexExpr{X: convert(x.X), Indices: []Expr{convert(x.Index)}}
 	case *ast.IndexListExpr:
-		return convertGeneric(x.X, x.Indices...)
+		out := &IndexExpr{X: convert(x.X)}
+		for _, index := range x.Indices {
+			out.Indices = append(out.Indices, convert(index))
+		}
+		return out
 	}
-	return nil, false
+	// Positions in a parsed expression are offsets into src that start at 1.
+	return &Raw{Text: src[x.Pos()-1 : x.End()-1]}
 }
 
-func convertGeneric(x ast.Expr, args ...ast.Expr) (Expr, bool) {
-	generic, ok := convertType(x)
-	if !ok {
-		return nil, false
-	}
-	out := &IndexExpr{X: generic}
-	for _, arg := range args {
-		t, ok := convertType(arg)
-		if !ok {
-			return nil, false
-		}
-		out.Indices = append(out.Indices, t)
-	}
-	return out, true
+// Ptr is the type *elem.
+func Ptr(elem Expr) *StarExpr {
+	return &StarExpr{X: elem}
+}
+
+// SliceOf is the type []elem.
+func SliceOf(elem Expr) *ArrayType {
+	return &ArrayType{Elem: elem}
+}
+
+// MapOf is the type map[key]value.
+func MapOf(key, value Expr) *MapType {
+	return &MapType{Key: key, Value: value}
 }
 
 // Str is an interpreted string literal with the value s.
@@ -154,26 +161,27 @@ func Call(fun string, args ...Expr) *CallExpr {
 
 // CallMethod calls a method on x.
 func CallMethod(x Expr, method string, args ...Expr) *CallExpr {
-	return &CallExpr{Fun: &SelectorExpr{X: x, Sel: method}, Args: args}
+	return &CallExpr{Fun: Select(x, method), Args: args}
 }
 
-// NewParam is a parameter whose type is written as typ, which starts with
-// "..." for a variadic one. The name may be empty.
-func NewParam(name, typ string) *Param {
-	elem, variadic := strings.CutPrefix(typ, "...")
-	return &Param{Name: name, Type: Type(elem), Variadic: variadic}
+// NewParam is a parameter. The name may be empty.
+func NewParam(name string, typ Expr) *Param {
+	return &Param{Name: name, Type: typ}
 }
 
-// Params is a parameter list, given as alternating names and types.
+// Params is a parameter list, given as alternating names and types. The types
+// are written as Go source, and start with "..." for a variadic parameter.
 func Params(pairs ...string) []*Param {
 	out := make([]*Param, 0, len(pairs)/2)
 	for i := 0; i < len(pairs); i += 2 {
-		out = append(out, NewParam(pairs[i], pairs[i+1]))
+		typ, variadic := strings.CutPrefix(pairs[i+1], "...")
+		out = append(out, &Param{Name: pairs[i], Type: Type(typ), Variadic: variadic})
 	}
 	return out
 }
 
-// Signature is a function type whose results are written as Go types.
+// Signature is a function type whose results are written as Go source. Use a
+// [FuncType] literal for results that are built out of other types.
 func Signature(params []*Param, results ...string) *FuncType {
 	return &FuncType{Params: params, Results: Types(results...)}
 }

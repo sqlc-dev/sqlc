@@ -73,7 +73,7 @@ type importer struct {
 func (i *importer) usesType(typ string) bool {
 	for _, strct := range i.Structs {
 		for _, f := range strct.Fields {
-			if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, typ) {
+			if typeUses(f.Type, typ) {
 				return true
 			}
 		}
@@ -287,7 +287,7 @@ func buildImports(options *opts.Options, engine string, queries []Query, uses fu
 	// reference types as `models.User` regardless of how the actual
 	// package is named.
 	if options.ModelsAreExternal() {
-		if uses(options.ModelsTypeQualifier()) {
+		if uses(opts.ModelsImportAlias + ".") {
 			pkg[ImportSpec{Path: options.OutputModelsImport, ID: opts.ModelsImportAlias}] = struct{}{}
 		}
 	}
@@ -302,12 +302,12 @@ func (i *importer) interfaceImports() fileImports {
 				if usesBatch([]Query{q}) {
 					continue
 				}
-				if hasPrefixIgnoringSliceAndPointerPrefix(q.Ret.Type(), name) {
+				if typeUses(q.Ret.Type(), name) {
 					return true
 				}
 			}
 			for _, f := range q.Arg.Pairs() {
-				if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+				if typeUses(f.Type, name) {
 					return true
 				}
 			}
@@ -365,26 +365,26 @@ func (i *importer) queryImports(filename string) fileImports {
 			if q.hasRetType() {
 				if q.Ret.EmitStruct() {
 					for _, f := range q.Ret.Struct.Fields {
-						if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+						if typeUses(f.Type, name) {
 							return true
 						}
 					}
 				}
-				if hasPrefixIgnoringSliceAndPointerPrefix(q.Ret.Type(), name) {
+				if typeUses(q.Ret.Type(), name) {
 					return true
 				}
 			}
 			// Check the fields of the argument struct if it's emitted
 			if q.Arg.EmitStruct() {
 				for _, f := range q.Arg.Struct.Fields {
-					if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+					if typeUses(f.Type, name) {
 						return true
 					}
 				}
 			}
 			// Check the argument pairs inside the method definition
 			for _, f := range q.Arg.Pairs() {
-				if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+				if typeUses(f.Type, name) {
 					return true
 				}
 			}
@@ -397,17 +397,17 @@ func (i *importer) queryImports(filename string) fileImports {
 			if q.hasRetType() {
 				if q.Ret.IsStruct() {
 					for _, f := range q.Ret.Struct.Fields {
-						if strings.HasPrefix(f.Type, "[]") && f.Type != "[]byte" {
+						if isSlice(f.Type) {
 							return true
 						}
 						for _, embed := range f.EmbedFields {
-							if strings.HasPrefix(embed.Type, "[]") && embed.Type != "[]byte" {
+							if isSlice(embed.Type) {
 								return true
 							}
 						}
 					}
 				} else {
-					if strings.HasPrefix(q.Ret.Type(), "[]") && q.Ret.Type() != "[]byte" {
+					if isSlice(q.Ret.Type()) {
 						return true
 					}
 				}
@@ -415,12 +415,12 @@ func (i *importer) queryImports(filename string) fileImports {
 			if !q.Arg.isEmpty() {
 				if q.Arg.IsStruct() {
 					for _, f := range q.Arg.Struct.Fields {
-						if strings.HasPrefix(f.Type, "[]") && f.Type != "[]byte" && !f.HasSqlcSlice() {
+						if isSlice(f.Type) && !f.HasSqlcSlice() {
 							return true
 						}
 					}
 				} else {
-					if strings.HasPrefix(q.Arg.Type(), "[]") && q.Arg.Type() != "[]byte" && !q.Arg.HasSqlcSlices() {
+					if isSlice(q.Arg.Type()) && !q.Arg.HasSqlcSlices() {
 						return true
 					}
 				}
@@ -475,12 +475,12 @@ func (i *importer) copyfromImports() fileImports {
 	std, pkg := buildImports(i.Options, i.Engine, copyFromQueries, func(name string) bool {
 		for _, q := range copyFromQueries {
 			if q.hasRetType() {
-				if strings.HasPrefix(q.Ret.Type(), name) {
+				if strings.HasPrefix(goast.String(q.Ret.Type()), name) {
 					return true
 				}
 			}
 			if !q.Arg.isEmpty() {
-				if strings.HasPrefix(q.Arg.Type(), name) {
+				if strings.HasPrefix(goast.String(q.Arg.Type()), name) {
 					return true
 				}
 			}
@@ -512,24 +512,24 @@ func (i *importer) batchImports() fileImports {
 			if q.hasRetType() {
 				if q.Ret.EmitStruct() {
 					for _, f := range q.Ret.Struct.Fields {
-						if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+						if typeUses(f.Type, name) {
 							return true
 						}
 					}
 				}
-				if hasPrefixIgnoringSliceAndPointerPrefix(q.Ret.Type(), name) {
+				if typeUses(q.Ret.Type(), name) {
 					return true
 				}
 			}
 			if q.Arg.EmitStruct() {
 				for _, f := range q.Arg.Struct.Fields {
-					if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+					if typeUses(f.Type, name) {
 						return true
 					}
 				}
 			}
 			for _, f := range q.Arg.Pairs() {
-				if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+				if typeUses(f.Type, name) {
 					return true
 				}
 			}
@@ -558,6 +558,11 @@ func trimSliceAndPointerPrefix(v string) string {
 		}
 		v = trimmed
 	}
+}
+
+// typeUses reports whether t uses the type, or the package, that prefix names.
+func typeUses(t goast.Expr, prefix string) bool {
+	return hasPrefixIgnoringSliceAndPointerPrefix(goast.String(t), prefix)
 }
 
 // hasPrefixIgnoringSliceAndPointerPrefix reports whether the type s names

@@ -21,6 +21,21 @@ func Format(f *File) ([]byte, error) {
 	return src, nil
 }
 
+// String is x as Go source, before formatting. It is empty if x is nil.
+func String(x Expr) string {
+	if x == nil {
+		return ""
+	}
+	var p printer
+	p.expr(x)
+	return p.String()
+}
+
+// Equal reports whether x and y are the same source.
+func Equal(x, y Expr) bool {
+	return String(x) == String(y)
+}
+
 // printer writes a node's tokens and line breaks. Indentation, alignment and
 // the spacing within a line are left to gofmt.
 type printer struct{ bytes.Buffer }

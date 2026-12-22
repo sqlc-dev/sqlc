@@ -2,8 +2,8 @@ package golang
 
 import (
 	"maps"
-	"strings"
 
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
 	"github.com/sqlc-dev/sqlc/internal/codegen/sdk"
 	"github.com/sqlc-dev/sqlc/internal/plugin"
@@ -38,18 +38,18 @@ func addExtraGoStructTags(tags map[string]string, req *plugin.GenerateRequest, o
 
 // goType is the Go type of a column's value: what a query's row scans
 // into, or what a table's model holds.
-func goType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) string {
+func goType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) goast.Expr {
 	return goValueType(req, options, col, false)
 }
 
 // goParamType is the Go type of a parameter's value: what is passed to the
 // driver for it. It differs from goType only where a driver reads a value
 // through a type it will not accept as an argument.
-func goParamType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) string {
+func goParamType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) goast.Expr {
 	return goValueType(req, options, col, true)
 }
 
-func goValueType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool) string {
+func goValueType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool) goast.Expr {
 	// Check if the column's type has been overridden
 	for _, override := range options.Overrides {
 		oride := override.ShimOverride
@@ -63,18 +63,21 @@ func goValueType(req *plugin.GenerateRequest, options *opts.Options, col *plugin
 		}
 		sameTable := override.Matches(col.Table, req.Catalog.DefaultSchema)
 		if oride.Column != "" && sdk.MatchString(oride.ColumnName, cname) && sameTable {
+			typ := goast.Type(oride.GoType.TypeName)
 			if col.IsSqlcSlice {
-				return "[]" + oride.GoType.TypeName
+				return goast.SliceOf(typ)
 			}
-			return oride.GoType.TypeName
+			return typ
 		}
 	}
 	typ, complete := goInnerType(req, options, col, param)
 	if col.IsSqlcSlice {
-		return "[]" + typ
+		return goast.SliceOf(typ)
 	}
 	if col.IsArray && !complete {
-		return strings.Repeat("[]", int(col.ArrayDims)) + typ
+		for range col.ArrayDims {
+			typ = goast.SliceOf(typ)
+		}
 	}
 	return typ
 }
@@ -83,7 +86,7 @@ func goValueType(req *plugin.GenerateRequest, options *opts.Options, col *plugin
 // return the element type of an array column and leave the dimensions to
 // goType; the mappers that read the type expression render the whole type,
 // arrays included, and say so with complete.
-func goInnerType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool) (typ string, complete bool) {
+func goInnerType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool) (typ goast.Expr, complete bool) {
 	// package overrides have a higher precedence
 	for _, override := range options.Overrides {
 		oride := override.ShimOverride
@@ -91,18 +94,18 @@ func goInnerType(req *plugin.GenerateRequest, options *opts.Options, col *plugin
 			continue
 		}
 		if override.MatchesColumn(col) {
-			return oride.GoType.TypeName, false
+			return goast.Type(oride.GoType.TypeName), false
 		}
 	}
 
 	// TODO: Extend the engine interface to handle types
 	switch req.Settings.Engine {
 	case engineMySQL:
-		return mysqlType(req, options, col), false
+		return goast.Type(mysqlType(req, options, col)), false
 	case enginePostgreSQL:
-		return postgresType(req, options, col), false
+		return goast.Type(postgresType(req, options, col)), false
 	case engineSQLite:
-		return sqliteType(req, options, col), false
+		return goast.Type(sqliteType(req, options, col)), false
 	case engineClickHouse:
 		return clickhouseType(req, options, col, param), true
 	case engineDuckDB:
@@ -112,6 +115,17 @@ func goInnerType(req *plugin.GenerateRequest, options *opts.Options, col *plugin
 	case engineMSSQL:
 		return mssqlType(req, options, col), true
 	default:
-		return "any", false
+		return goast.Name("any"), false
 	}
+}
+
+// isSlice reports whether t is a slice other than []byte, which stands for a
+// single value.
+func isSlice(t goast.Expr) bool {
+	slice, ok := t.(*goast.ArrayType)
+	if !ok || slice.Len != nil {
+		return false
+	}
+	elem, ok := slice.Elem.(*goast.Ident)
+	return !ok || elem.Name != "byte"
 }

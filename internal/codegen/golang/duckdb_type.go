@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
 	"github.com/sqlc-dev/sqlc/internal/plugin"
 )
@@ -21,7 +22,7 @@ import (
 // JSON comes back decoded, as whatever value the document holds, which
 // only any holds, and is bound from its text, so a JSON parameter is a
 // string.
-func duckdbType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool) string {
+func duckdbType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool) goast.Expr {
 	t, nullable := columnType(col)
 	if param {
 		return duckdbGoType(options, t, nullable, duckdbParam)
@@ -40,16 +41,16 @@ const (
 	duckdbNested
 )
 
-func duckdbGoType(options *opts.Options, t *plugin.TypeExpr, nullable bool, place duckdbPlace) string {
-	null := func(typ, nullTyp string) string {
+func duckdbGoType(options *opts.Options, t *plugin.TypeExpr, nullable bool, place duckdbPlace) goast.Expr {
+	null := func(typ, nullTyp string) goast.Expr {
 		if place == duckdbNested {
 			nullTyp = ""
 		}
 		return nullableGoType(options, nullable, typ, nullTyp)
 	}
-	driver := func(typ, nullTyp string) string {
+	driver := func(typ, nullTyp string) goast.Expr {
 		if place == duckdbNested {
-			return "any"
+			return goast.Name("any")
 		}
 		return nullableGoType(options, nullable, typ, nullTyp)
 	}
@@ -57,14 +58,12 @@ func duckdbGoType(options *opts.Options, t *plugin.TypeExpr, nullable bool, plac
 	switch typeExprName(t) {
 	case "array", "list":
 		elem := typeExprArg(t, 0)
-		var typ string
-		if elem == nil {
-			typ = "[]any"
-		} else {
-			typ = "[]" + duckdbGoType(options, elem, elem.Nullable, duckdbNested)
+		typ := goast.Type("[]any")
+		if elem != nil {
+			typ = goast.SliceOf(duckdbGoType(options, elem, elem.Nullable, duckdbNested))
 		}
 		if place == duckdbScan {
-			return "duckdb.Composite[" + typ + "]"
+			return &goast.IndexExpr{X: goast.Name("duckdb.Composite"), Indices: []goast.Expr{typ}}
 		}
 		return typ
 
@@ -73,9 +72,9 @@ func duckdbGoType(options *opts.Options, t *plugin.TypeExpr, nullable bool, plac
 		// NULL, so a nullable STRUCT parameter takes a map or a bare nil.
 		if place == duckdbParam {
 			if nullable {
-				return "any"
+				return goast.Name("any")
 			}
-			return "map[string]any"
+			return goast.Type("map[string]any")
 		}
 		return null("map[string]any", "")
 
@@ -110,7 +109,7 @@ func duckdbGoType(options *opts.Options, t *plugin.TypeExpr, nullable bool, plac
 		return null("uint64", "")
 
 	case "hugeint", "uhugeint", "bignum":
-		return "*big.Int"
+		return goast.Type("*big.Int")
 
 	case "float", "float4", "real":
 		return null("float32", "sql.NullFloat64")
@@ -131,13 +130,13 @@ func duckdbGoType(options *opts.Options, t *plugin.TypeExpr, nullable bool, plac
 		if place == duckdbParam {
 			return null("string", "sql.NullString")
 		}
-		return "any"
+		return goast.Name("any")
 
 	case "bit", "bitstring":
 		return driver("duckdb.Bit", "")
 
 	case "blob", "bytea", "binary", "varbinary":
-		return "[]byte"
+		return goast.Type("[]byte")
 
 	case "date",
 		"timestamp", "datetime", "timestamp_s", "timestamp_ms", "timestamp_ns",
@@ -152,6 +151,6 @@ func duckdbGoType(options *opts.Options, t *plugin.TypeExpr, nullable bool, plac
 		return driver("uuid.UUID", "uuid.NullUUID")
 
 	default:
-		return "any"
+		return goast.Name("any")
 	}
 }
