@@ -320,11 +320,12 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 				same := true
 				for i, f := range s.Fields {
 					c := query.Columns[i]
-					sameName := f.Name == gotype.StructName(columnName(c, i), options)
-					sameType := goast.Equal(f.Type, gotype.ForColumn(req, options, c))
-					sameTable := sdk.SameTableName(c.Table, s.Table, req.Catalog.DefaultSchema)
-					if !sameName || !sameType || !sameTable {
+					// Check the type last: it is the only part that is slow to work out.
+					if f.Name != gotype.StructName(columnName(c, i), options) ||
+						!sdk.SameTableName(c.Table, s.Table, req.Catalog.DefaultSchema) ||
+						!goast.Equal(f.Type, gotype.ForColumn(req, options, c)) {
 						same = false
+						break
 					}
 				}
 				if same {
