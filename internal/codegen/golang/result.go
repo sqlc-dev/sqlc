@@ -441,7 +441,7 @@ func columnsToStruct(req *plugin.GenerateRequest, options *opts.Options, name st
 				f.Type = qualifyType(gotype.ForParam(req, options, c.Column), models, qualifier)
 			}
 		} else {
-			f.Type = qualifyType(goast.Name(c.embed.modelType), models, qualifier)
+			f.Type = qualifyType(goast.NewIdent(c.embed.modelType), models, qualifier)
 			f.EmbedFields = c.embed.fields
 		}
 

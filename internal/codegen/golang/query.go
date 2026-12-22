@@ -119,7 +119,7 @@ func (v QueryValue) Type() goast.Expr {
 		if v.Struct.IsModel && v.ModelQualifier != "" {
 			return goast.Select(goast.Name(v.ModelQualifier), v.Struct.Name)
 		}
-		return goast.Name(v.Struct.Name)
+		return goast.NewIdent(v.Struct.Name)
 	}
 	panic("no type for QueryValue: " + v.Name)
 }
@@ -134,7 +134,7 @@ func (v *QueryValue) DefineType() goast.Expr {
 
 // ReturnName is the expression that returns the scanned value.
 func (v *QueryValue) ReturnName() goast.Expr {
-	name := goast.Name(escape(v.Name))
+	name := goast.NewIdent(escape(v.Name))
 	if v.IsPointer() {
 		return goast.Addr(name)
 	}
@@ -176,7 +176,7 @@ func (v QueryValue) Params() []goast.Expr {
 		return nil
 	}
 	if v.Struct == nil {
-		arg := goast.Name(escape(v.Name))
+		arg := goast.NewIdent(escape(v.Name))
 		if !v.Column.IsSqlcSlice && v.usesPqArray(v.Typ) {
 			return []goast.Expr{goast.Call("pq.Array", arg)}
 		}
@@ -186,7 +186,7 @@ func (v QueryValue) Params() []goast.Expr {
 	for _, f := range v.Struct.Fields {
 		arg := v.VariableForField(f)
 		if param, ok := arg.(*goast.Ident); ok {
-			arg = goast.Name(escape(param.Name))
+			arg = goast.NewIdent(escape(param.Name))
 		}
 		if !f.HasSqlcSlice() && v.usesPqArray(f.Type) {
 			out = append(out, goast.Call("pq.Array", arg))
@@ -254,7 +254,7 @@ func (v QueryValue) Scan() []goast.Expr {
 		}
 		return goast.Addr(x)
 	}
-	name := goast.Name(v.Name)
+	name := goast.NewIdent(v.Name)
 	if v.Struct == nil {
 		return []goast.Expr{dest(name, v.Typ)}
 	}
@@ -291,12 +291,12 @@ func (v QueryValue) CopyFromMySQLFields() []Field {
 // VariableForField is the expression that reads the field in a query method.
 func (v QueryValue) VariableForField(f Field) goast.Expr {
 	if !v.IsStruct() {
-		return goast.Name(v.Name)
+		return goast.NewIdent(v.Name)
 	}
 	if !v.EmitStruct() {
-		return goast.Name(toLowerCase(f.Name))
+		return goast.NewIdent(toLowerCase(f.Name))
 	}
-	return goast.Select(goast.Name(v.Name), f.Name)
+	return goast.Select(goast.NewIdent(v.Name), f.Name)
 }
 
 // A struct used to generate methods and fields on the Queries struct

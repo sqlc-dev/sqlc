@@ -29,7 +29,7 @@ func (g *generator) batchFile(name string) *goast.File {
 func batchType(q Query) *goast.FuncType {
 	return &goast.FuncType{
 		Params:  ctxParams(q.Arg.sliceParams()...),
-		Results: []goast.Expr{goast.Ptr(goast.Name(batchResults(q)))},
+		Results: []goast.Expr{goast.Ptr(goast.NewIdent(batchResults(q)))},
 	}
 }
 
@@ -71,20 +71,20 @@ func (g *generator) batchDecls(q Query) []goast.Decl {
 // sendBatch builds the query's method, which queues the query once for each
 // argument.
 func sendBatch(q Query) goast.Decl {
-	queue := goast.Call("batch.Queue", goast.Names(q.ConstantName, "vals")...)
+	queue := goast.Call("batch.Queue", goast.NewIdent(q.ConstantName), goast.Name("vals"))
 	queue.Ellipsis = true
 	return queriesMethod(q.Comments, q.MethodName, batchType(q),
 		goast.Define("batch", goast.Addr(&goast.CompositeLit{Type: goast.Name("pgx.Batch")})),
-		&goast.RangeStmt{Key: "_", Value: "a", X: goast.Name(q.Arg.Name), Body: []goast.Stmt{
+		&goast.RangeStmt{Key: "_", Value: "a", X: goast.NewIdent(q.Arg.Name), Body: []goast.Stmt{
 			goast.Define("vals", rowValues(q, goast.Name("a"))),
 			&goast.ExprStmt{X: queue},
 		}},
 		goast.Define("br", goast.Call("q.db.SendBatch", goast.Names("ctx", "batch")...)),
 		goast.Return(goast.Addr(&goast.CompositeLit{
-			Type: goast.Name(batchResults(q)),
+			Type: goast.NewIdent(batchResults(q)),
 			Elts: []goast.Expr{
 				goast.Name("br"),
-				goast.Call("len", goast.Name(q.Arg.Name)),
+				goast.Call("len", goast.NewIdent(q.Arg.Name)),
 				goast.Name("false"),
 			},
 		})),
@@ -93,7 +93,7 @@ func sendBatch(q Query) goast.Decl {
 
 func batchMethod(q Query, name string, typ *goast.FuncType, body ...goast.Stmt) goast.Decl {
 	return &goast.FuncDecl{
-		Recv: goast.NewParam("b", goast.Ptr(goast.Name(batchResults(q)))),
+		Recv: goast.NewParam("b", goast.Ptr(goast.NewIdent(batchResults(q)))),
 		Name: name,
 		Type: typ,
 		Body: body,
@@ -166,7 +166,7 @@ func (g *generator) batchQuery(q Query) goast.Decl {
 }
 
 func batchQueryRow(q Query) goast.Decl {
-	zero := goast.Name(q.Ret.Name)
+	var zero goast.Expr = goast.NewIdent(q.Ret.Name)
 	if q.Ret.IsPointer() {
 		zero = goast.Name("nil")
 	}

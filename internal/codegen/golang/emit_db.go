@@ -131,7 +131,7 @@ func (g *generator) prepareFunc() goast.Decl {
 		prepare.Init = &goast.AssignStmt{
 			Lhs: []goast.Expr{preparedStmt(q), goast.Name("err")},
 			Tok: token.ASSIGN,
-			Rhs: []goast.Expr{goast.Call("db.PrepareContext", goast.Names("ctx", q.ConstantName)...)},
+			Rhs: []goast.Expr{goast.Call("db.PrepareContext", goast.Name("ctx"), goast.NewIdent(q.ConstantName))},
 		}
 		body = append(body, prepare)
 	}
@@ -191,7 +191,7 @@ func preparedStmt(q Query) goast.Expr {
 }
 
 func keyValue(key string, value goast.Expr) goast.Expr {
-	return &goast.KeyValueExpr{Key: goast.Name(key), Value: value}
+	return &goast.KeyValueExpr{Key: goast.NewIdent(key), Value: value}
 }
 
 // errorf wraps the error in the variable err.

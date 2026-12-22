@@ -184,9 +184,9 @@ func (g *generator) runQuery(q Query) ([]goast.Stmt, goast.Expr) {
 		return expandSlices(q), call
 	}
 
-	args := goast.Names("ctx", q.ConstantName)
+	args := []goast.Expr{goast.Name("ctx"), goast.NewIdent(q.ConstantName)}
 	if g.emitPrepared() {
-		args = []goast.Expr{goast.Name("ctx"), preparedStmt(q), goast.Name(q.ConstantName)}
+		args = []goast.Expr{goast.Name("ctx"), preparedStmt(q), goast.NewIdent(q.ConstantName)}
 	}
 	params := q.Arg.Params()
 	return nil, hang(goast.Call(g.runMethod(q), append(args, params...)...), len(params))
@@ -214,13 +214,13 @@ func (g *generator) runMethod(q Query) string {
 // query with one placeholder per element, and collects the arguments to match.
 func expandSlices(q Query) []goast.Stmt {
 	body := []goast.Stmt{
-		goast.Define("query", goast.Name(q.ConstantName)),
+		goast.Define("query", goast.NewIdent(q.ConstantName)),
 		goast.Var("queryParams", goast.Type("[]any"), nil),
 	}
 	if q.Arg.Struct == nil {
 		// A single argument isn't packed in a struct. It has to be a slice,
 		// since the query has one.
-		return append(body, expandSlice(goast.Name(q.Arg.Name), q.Arg.Column.Name))
+		return append(body, expandSlice(goast.NewIdent(q.Arg.Name), q.Arg.Column.Name))
 	}
 	for _, f := range q.Arg.Struct.Fields {
 		arg := q.Arg.VariableForField(f)

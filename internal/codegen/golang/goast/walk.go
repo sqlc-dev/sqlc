@@ -44,7 +44,8 @@ func shallowCopy(n Node) Node {
 }
 
 // mapChildren replaces each direct child of n with the result of calling f
-// on it, without changing the lists that hold them. Every node that has children needs a case here.
+// on it, without changing the lists that hold them. Every node that has
+// children needs a case here.
 func mapChildren(n Node, f func(Node) Node) {
 	switch n := n.(type) {
 	case *File:

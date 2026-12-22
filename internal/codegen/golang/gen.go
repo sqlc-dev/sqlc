@@ -283,7 +283,7 @@ func filterUnusedStructs(enums []Enum, structs []Struct, queries []Query, qualif
 	for _, enum := range enums {
 		_, keep := keepTypes[enum.Name]
 		_, keepNull := keepTypes["Null"+enum.Name]
-		_, keepPointer := keepTypes[goast.String(goast.Ptr(goast.Name(enum.Name)))]
+		_, keepPointer := keepTypes[goast.String(goast.Ptr(goast.NewIdent(enum.Name)))]
 		if keep || keepNull || keepPointer {
 			keepEnums = append(keepEnums, enum)
 		}

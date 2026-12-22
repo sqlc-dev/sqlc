@@ -19,8 +19,8 @@ func Comment(text string) Doc {
 }
 
 // Name is a possibly qualified name: "err", "q.db" or "sql.Named". It is for
-// a name that is spelled out in the generator. Use [Select] to pick a field or
-// a method whose name comes from somewhere else.
+// a name that is spelled out in the generator. Use [NewIdent] for a name that
+// comes from somewhere else, and [Select] to pick a field or a method by one.
 func Name(name string) Expr {
 	first, rest, _ := strings.Cut(name, ".")
 	var x Expr = &Ident{Name: first}
@@ -29,6 +29,11 @@ func Name(name string) Expr {
 		x = &SelectorExpr{X: x, Sel: first}
 	}
 	return x
+}
+
+// NewIdent is a single identifier with the given name, taken as it is.
+func NewIdent(name string) *Ident {
+	return &Ident{Name: name}
 }
 
 // Select is x followed by a selector for each of the names: x.name1.name2.

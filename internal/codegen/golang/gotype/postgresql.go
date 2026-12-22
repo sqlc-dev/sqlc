@@ -616,11 +616,11 @@ func postgresUserType(req *plugin.GenerateRequest, options *opts.Options, col *p
 			name = StructName(name, options)
 			switch {
 			case notNull:
-				return goast.Name(name)
+				return goast.NewIdent(name)
 			case emitPointersForNullEnums:
-				return goast.Ptr(goast.Name(name))
+				return goast.Ptr(goast.NewIdent(name))
 			}
-			return goast.Name("Null" + name)
+			return goast.NewIdent("Null" + name)
 		}
 
 		for _, ct := range schema.CompositeTypes {

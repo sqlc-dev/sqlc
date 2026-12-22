@@ -25,7 +25,7 @@ func renameType(t goast.Expr, rename func(name goast.Expr) goast.Expr) goast.Exp
 func stripQualifier(t goast.Expr, qualifier string) goast.Expr {
 	return renameType(t, func(name goast.Expr) goast.Expr {
 		if sel, ok := name.(*goast.SelectorExpr); ok && goast.String(sel.X) == qualifier {
-			return goast.Name(sel.Sel)
+			return goast.NewIdent(sel.Sel)
 		}
 		return name
 	})

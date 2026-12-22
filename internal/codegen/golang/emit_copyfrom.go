@@ -47,7 +47,7 @@ func pgxCopyFrom(q Query) []goast.Decl {
 				{Name: "skippedFirstNextCall", Type: goast.Name("bool")},
 			}},
 		},
-		method(goast.Ptr(goast.Name(iterator)), "Next", goast.Signature(nil, "bool"),
+		method(goast.Ptr(goast.NewIdent(iterator)), "Next", goast.Signature(nil, "bool"),
 			goast.If(goast.Binary(rowCount, token.EQL, goast.Int(0)),
 				goast.Return(goast.Name("false")),
 			),
@@ -58,10 +58,10 @@ func pgxCopyFrom(q Query) []goast.Decl {
 			goast.Assign("r.rows", restRows),
 			goast.Return(goast.Binary(rowCount, token.GTR, goast.Int(0))),
 		),
-		method(goast.Name(iterator), "Values", goast.Signature(nil, "[]any", "error"),
+		method(goast.NewIdent(iterator), "Values", goast.Signature(nil, "[]any", "error"),
 			goast.Return(rowValues(q, firstRow), goast.Name("nil")),
 		),
-		method(goast.Name(iterator), "Err", goast.Signature(nil, "error"),
+		method(goast.NewIdent(iterator), "Err", goast.Signature(nil, "error"),
 			goast.Return(goast.Name("nil")),
 		),
 		queriesMethod(q.Comments, q.MethodName, copyFromType(q),
@@ -70,8 +70,8 @@ func pgxCopyFrom(q Query) []goast.Decl {
 				q.TableIdentifierAsGoSlice(),
 				q.Arg.ColumnNamesAsGoSlice(),
 				goast.Addr(&goast.CompositeLit{
-					Type: goast.Name(iterator),
-					Elts: []goast.Expr{keyValue("rows", goast.Name(q.Arg.Name))},
+					Type: goast.NewIdent(iterator),
+					Elts: []goast.Expr{keyValue("rows", goast.NewIdent(q.Arg.Name))},
 				}),
 			)),
 		),
@@ -137,7 +137,7 @@ func mysqlCopyFrom(q Query) []goast.Decl {
 			Body: []goast.Stmt{
 				goast.Define("e", goast.Call("mysqltsv.NewEncoder",
 					goast.Name("w"), goast.Int(len(fields)), goast.Name("nil"))),
-				&goast.RangeStmt{Key: "_", Value: "row", X: goast.Name(q.Arg.Name), Body: appends},
+				&goast.RangeStmt{Key: "_", Value: "row", X: goast.NewIdent(q.Arg.Name), Body: appends},
 				&goast.ExprStmt{X: goast.Call("w.CloseWithError", goast.Call("e.Close"))},
 			},
 		},
@@ -148,7 +148,7 @@ func mysqlCopyFrom(q Query) []goast.Decl {
 			&goast.DeferStmt{Call: goast.Call("pr.Close")},
 			goast.Define("rh", goast.Call("fmt.Sprintf",
 				goast.Str(q.MethodName+"_%d"),
-				goast.Call("atomic.AddUint32", goast.Addr(goast.Name(sequence)), goast.Int(1)),
+				goast.Call("atomic.AddUint32", goast.Addr(goast.NewIdent(sequence)), goast.Int(1)),
 			)),
 			&goast.ExprStmt{X: goast.Call("mysql.RegisterReaderHandler", goast.Name("rh"), &goast.FuncLit{
 				Type:    goast.Signature(nil, "io.Reader"),
@@ -156,7 +156,10 @@ func mysqlCopyFrom(q Query) []goast.Decl {
 				OneLine: true,
 			})},
 			&goast.DeferStmt{Call: goast.Call("mysql.DeregisterReaderHandler", goast.Name("rh"))},
-			&goast.GoStmt{Call: goast.Call(convert, goast.Names("pw", q.Arg.Name)...)},
+			&goast.GoStmt{Call: &goast.CallExpr{
+				Fun:  goast.NewIdent(convert),
+				Args: []goast.Expr{goast.Name("pw"), goast.NewIdent(q.Arg.Name)},
+			}},
 			&goast.CommentStmt{Doc: goast.Comment(
 				"The string interpolation is necessary because LOAD DATA INFILE requires\n" +
 					"the file name to be given as a literal string.")},

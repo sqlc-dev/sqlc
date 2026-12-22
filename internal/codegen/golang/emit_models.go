@@ -44,7 +44,7 @@ func (g *generator) enumDecls(e Enum) []goast.Decl {
 	for _, c := range e.Constants {
 		constants.Specs = append(constants.Specs, &goast.ValueSpec{
 			Name:  c.Name,
-			Type:  goast.Name(c.Type),
+			Type:  goast.NewIdent(c.Type),
 			Value: verbatim(c.Value),
 		})
 	}
@@ -69,7 +69,7 @@ func (g *generator) enumDecls(e Enum) []goast.Decl {
 func enumConstants(e Enum) []goast.Expr {
 	names := make([]goast.Expr, len(e.Constants))
 	for i, c := range e.Constants {
-		names[i] = goast.Name(c.Name)
+		names[i] = goast.NewIdent(c.Name)
 	}
 	return names
 }
@@ -81,12 +81,15 @@ func enumScan(e Enum) goast.Decl {
 			Body: []goast.Stmt{&goast.AssignStmt{
 				Lhs: []goast.Expr{&goast.StarExpr{X: goast.Name("e")}},
 				Tok: token.ASSIGN,
-				Rhs: []goast.Expr{goast.Call(e.Name, goast.Name("s"))},
+				Rhs: []goast.Expr{&goast.CallExpr{
+					Fun:  goast.NewIdent(e.Name),
+					Args: goast.Names("s"),
+				}},
 			}},
 		}
 	}
 	return &goast.FuncDecl{
-		Recv: goast.NewParam("e", goast.Ptr(goast.Name(e.Name))),
+		Recv: goast.NewParam("e", goast.Ptr(goast.NewIdent(e.Name))),
 		Name: "Scan",
 		Type: goast.Signature(goast.Params("src", "any"), "error"),
 		Body: []goast.Stmt{
@@ -111,7 +114,7 @@ func enumScan(e Enum) goast.Decl {
 
 func nullEnumStruct(e Enum) goast.Decl {
 	return &goast.TypeDecl{Name: "Null" + e.Name, Type: &goast.StructType{Fields: []*goast.Field{
-		{Name: e.Name, Type: goast.Name(e.Name), Tag: e.NameTag()},
+		{Name: e.Name, Type: goast.NewIdent(e.Name), Tag: e.NameTag()},
 		{
 			Name:    "Valid",
 			Type:    goast.Name("bool"),
@@ -124,7 +127,7 @@ func nullEnumStruct(e Enum) goast.Decl {
 func nullEnumScan(e Enum) goast.Decl {
 	return &goast.FuncDecl{
 		Doc:  goast.Comment("Scan implements the Scanner interface."),
-		Recv: goast.NewParam("ns", goast.Ptr(goast.Name("Null"+e.Name))),
+		Recv: goast.NewParam("ns", goast.Ptr(goast.NewIdent("Null"+e.Name))),
 		Name: "Scan",
 		Type: goast.Signature(goast.Params("value", "any"), "error"),
 		Body: []goast.Stmt{
@@ -145,7 +148,7 @@ func nullEnumScan(e Enum) goast.Decl {
 func nullEnumValue(e Enum) goast.Decl {
 	return &goast.FuncDecl{
 		Doc:  goast.Comment("Value implements the driver Valuer interface."),
-		Recv: goast.NewParam("ns", goast.Name("Null"+e.Name)),
+		Recv: goast.NewParam("ns", goast.NewIdent("Null"+e.Name)),
 		Name: "Value",
 		Type: goast.Signature(nil, "driver.Value", "error"),
 		Body: []goast.Stmt{
@@ -159,7 +162,7 @@ func nullEnumValue(e Enum) goast.Decl {
 
 func enumValid(e Enum) goast.Decl {
 	return &goast.FuncDecl{
-		Recv: goast.NewParam("e", goast.Name(e.Name)),
+		Recv: goast.NewParam("e", goast.NewIdent(e.Name)),
 		Name: "Valid",
 		Type: goast.Signature(nil, "bool"),
 		Body: []goast.Stmt{
@@ -177,7 +180,7 @@ func enumValid(e Enum) goast.Decl {
 }
 
 func allEnumValues(e Enum) goast.Decl {
-	values := goast.SliceOf(goast.Name(e.Name))
+	values := goast.SliceOf(goast.NewIdent(e.Name))
 	return &goast.FuncDecl{
 		Name: "All" + e.Name + "Values",
 		Type: &goast.FuncType{Results: []goast.Expr{values}},
