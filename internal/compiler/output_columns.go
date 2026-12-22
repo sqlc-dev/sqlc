@@ -209,7 +209,10 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 					name = *res.Name
 				}
 				// TODO Validate column names
-				col := toColumn(tc.TypeName)
+				col, err := toColumn(tc.TypeName)
+				if err != nil {
+					return nil, err
+				}
 				col.Name = name
 				cols = append(cols, col)
 			} else if aconst, ok := n.Defresult.(*ast.A_Const); ok {
@@ -321,7 +324,9 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 				name = *res.Name
 			}
 			fun, err := qc.catalog.ResolveFuncCall(n)
-			if err == nil {
+			// A procedure has no return type, and neither does a function that
+			// returns its OUT arguments.
+			if err == nil && fun.ReturnType != nil {
 				cols = append(cols, &Column{
 					Name:       name,
 					DataType:   dataType(fun.ReturnType),
@@ -349,7 +354,10 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 				if err != nil {
 					return nil, err
 				}
-				first := subcols[0]
+				first := &Column{Name: name, DataType: "any"}
+				if len(subcols) > 0 {
+					first = subcols[0]
+				}
 				if res.Name != nil {
 					first.Name = *res.Name
 				}
@@ -370,7 +378,10 @@ func (c *Compiler) outputColumns(qc *QueryCatalog, node ast.Node) ([]*Column, er
 				name = *res.Name
 			}
 			// TODO Validate column names
-			col := toColumn(n.TypeName)
+			col, err := toColumn(n.TypeName)
+			if err != nil {
+				return nil, err
+			}
 			col.Name = name
 			// TODO Add correct, real type inference
 			if constant, ok := n.Arg.(*ast.A_Const); ok {
@@ -564,7 +575,7 @@ func (c *Compiler) sourceTables(qc *QueryCatalog, node ast.Node) ([]*Table, erro
 				})
 			}
 			if table == nil || err != nil {
-				if n.Alias != nil && len(n.Alias.Colnames.Items) > 0 {
+				if n.Alias != nil && n.Alias.Colnames != nil && len(n.Alias.Colnames.Items) > 0 {
 					table = &Table{}
 					for _, colName := range n.Alias.Colnames.Items {
 						table.Columns = append(table.Columns, &Column{

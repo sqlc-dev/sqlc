@@ -149,6 +149,25 @@ type Parser struct {
 
 var errSkip = errors.New("skip stmt")
 
+// convertError is what the convert functions, which have no error to return,
+// panic with. It doesn't leave the package.
+type convertError struct{ err error }
+
+// translateStmt translates a statement, and returns the error if converting
+// one of its nodes fails.
+func translateStmt(node *nodes.Node) (n ast.Node, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			cerr, ok := r.(convertError)
+			if !ok {
+				panic(r)
+			}
+			n, err = nil, cerr.err
+		}
+	}()
+	return translate(node)
+}
+
 func (p *Parser) Parse(r io.Reader) ([]ast.Statement, error) {
 	f, err := p.ParseFile(r)
 	if err != nil {
@@ -198,7 +217,7 @@ func (p *Parser) ParseFile(r io.Reader) (*ast.File, error) {
 			length = 0
 		}
 
-		n, err := translate(raw.Stmt)
+		n, err := translateStmt(raw.Stmt)
 		if err == errSkip {
 			continue
 		}

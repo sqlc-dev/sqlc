@@ -122,7 +122,9 @@ func Walk(f Visitor, node ast.Node) {
 
 	case *ast.List:
 		for _, item := range n.Items {
-			Walk(f, item)
+			if item != nil {
+				Walk(f, item)
+			}
 		}
 
 	case *ast.RenameColumnStmt:

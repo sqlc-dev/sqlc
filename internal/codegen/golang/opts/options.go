@@ -177,6 +177,12 @@ func ValidateOpts(opts *Options) error {
 		return fmt.Errorf("invalid options: query parameter limit must not be negative")
 	}
 
+	switch opts.JsonTagsCaseStyle {
+	case "", "none", "camel", "pascal", "snake":
+	default:
+		return fmt.Errorf("invalid options: unsupported json_tags_case_style: %q", opts.JsonTagsCaseStyle)
+	}
+
 	if err := validateModelsOptions(opts); err != nil {
 		return err
 	}

@@ -1,6 +1,7 @@
 package ast
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/sqlc-dev/sqlc/internal/sql/format"
@@ -30,8 +31,25 @@ func (n *UpdateStmt) Pos() int {
 	return 0
 }
 
+// unmodeledTable reports whether a table reference joins something sqlc has no
+// node for, such as MySQL's JSON_TABLE. No faithful rendering exists for it.
+func unmodeledTable(n Node) bool {
+	switch n := n.(type) {
+	case *TODO:
+		return true
+	case *List:
+		return n != nil && slices.ContainsFunc(n.Items, unmodeledTable)
+	case *JoinExpr:
+		return unmodeledTable(n.Larg) || unmodeledTable(n.Rarg)
+	}
+	return false
+}
+
 func (n *UpdateStmt) Format(buf *TrackedBuffer, d format.Dialect) {
 	if n == nil {
+		return
+	}
+	if unmodeledTable(n.TableRefs) {
 		return
 	}
 	buf.Group()
