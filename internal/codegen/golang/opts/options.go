@@ -215,12 +215,12 @@ func (o *Options) ModelsAreExternal() bool {
 	return o.OutputModelsImport != ""
 }
 
-// ModelsTypeQualifier returns the prefix to use when referencing a model
-// type from a query file ("models."). Empty string when no qualifier is
+// ModelsTypeQualifier returns the package name to use when referencing a
+// model type from a query file ("models"). Empty string when no qualifier is
 // needed.
 func (o *Options) ModelsTypeQualifier() string {
 	if o.ModelsAreExternal() {
-		return ModelsImportAlias + "."
+		return ModelsImportAlias
 	}
 	return ""
 }

@@ -1,33 +1,34 @@
 package golang
 
-import "strings"
+import (
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
+)
 
-// stripQualifier removes a leading slice/pointer prefix and the given
-// `pkg.` qualifier from a Go type expression. When the qualifier is empty
-// or absent from the type, the input is returned unchanged.
-func stripQualifier(t, qualifier string) string {
-	if qualifier == "" {
-		return t
-	}
-	var prefix strings.Builder
-	rest := t
-	for {
-		if strings.HasPrefix(rest, "[]") {
-			prefix.WriteString("[]")
-			rest = rest[2:]
-			continue
+// renameType replaces the name of the type that t is, or is a slice of or a
+// pointer to, with the result of calling rename on it.
+func renameType(t goast.Expr, rename func(name goast.Expr) goast.Expr) goast.Expr {
+	switch t := t.(type) {
+	case *goast.Ident, *goast.SelectorExpr:
+		return rename(t)
+	case *goast.StarExpr:
+		return goast.Ptr(renameType(t.X, rename))
+	case *goast.ArrayType:
+		if t.Len == nil {
+			return goast.SliceOf(renameType(t.Elem, rename))
 		}
-		if strings.HasPrefix(rest, "*") {
-			prefix.WriteString("*")
-			rest = rest[1:]
-			continue
-		}
-		break
-	}
-	if strings.HasPrefix(rest, qualifier) {
-		return prefix.String() + rest[len(qualifier):]
 	}
 	return t
+}
+
+// stripQualifier removes the given package from the name of the type, or the
+// type that it is a slice of or a pointer to.
+func stripQualifier(t goast.Expr, qualifier string) goast.Expr {
+	return renameType(t, func(name goast.Expr) goast.Expr {
+		if sel, ok := name.(*goast.SelectorExpr); ok && goast.String(sel.X) == qualifier {
+			return goast.NewIdent(sel.Sel)
+		}
+		return name
+	})
 }
 
 // modelTypeSet is the set of Go type names that live in the models file.
@@ -49,31 +50,19 @@ func buildModelTypeSet(enums []Enum, structs []Struct) modelTypeSet {
 	return set
 }
 
-// qualifyType prefixes a Go type expression with `qualifier` when the bare
-// type name belongs to `models`. Slice and pointer prefixes are preserved.
-// When qualifier is empty (i.e. models live in the queries package), the
-// input is returned unchanged.
-func qualifyType(t string, models modelTypeSet, qualifier string) string {
-	if qualifier == "" || t == "" || len(models) == 0 {
+// qualifyType adds the package to the name of the type, or the type that it is
+// a slice of or a pointer to, when that belongs to `models`. When qualifier is
+// empty (i.e. models live in the queries package), the type stays the same.
+func qualifyType(t goast.Expr, models modelTypeSet, qualifier string) goast.Expr {
+	if qualifier == "" {
 		return t
 	}
-	var prefix strings.Builder
-	rest := t
-	for {
-		if strings.HasPrefix(rest, "[]") {
-			prefix.WriteString("[]")
-			rest = rest[2:]
-			continue
+	return renameType(t, func(name goast.Expr) goast.Expr {
+		if typ, ok := name.(*goast.Ident); ok {
+			if _, ok := models[typ.Name]; ok {
+				return goast.Select(goast.Name(qualifier), typ.Name)
+			}
 		}
-		if strings.HasPrefix(rest, "*") {
-			prefix.WriteString("*")
-			rest = rest[1:]
-			continue
-		}
-		break
-	}
-	if _, ok := models[rest]; ok {
-		return prefix.String() + qualifier + rest
-	}
-	return t
+		return name
+	})
 }
