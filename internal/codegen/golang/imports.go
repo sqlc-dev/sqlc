@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
 	"github.com/sqlc-dev/sqlc/internal/metadata"
 )
@@ -19,12 +20,16 @@ type ImportSpec struct {
 	Path string
 }
 
-func (s ImportSpec) String() string {
-	if s.ID != "" {
-		return fmt.Sprintf("%s %q", s.ID, s.Path)
-	} else {
-		return fmt.Sprintf("%q", s.Path)
+// importGroups is the import declaration for the standard library and the
+// other imports, each in a group of their own.
+func importGroups(specs [][]ImportSpec) [][]*goast.Import {
+	groups := make([][]*goast.Import, len(specs))
+	for i, group := range specs {
+		for _, spec := range group {
+			groups[i] = append(groups[i], &goast.Import{Name: spec.ID, Path: spec.Path})
+		}
 	}
+	return groups
 }
 
 func mergeImports(imps ...fileImports) [][]ImportSpec {
@@ -74,11 +79,6 @@ func (i *importer) usesType(typ string) bool {
 		}
 	}
 	return false
-}
-
-func (i *importer) HasImports(filename string) bool {
-	imports := i.Imports(filename)
-	return len(imports[0]) != 0 || len(imports[1]) != 0
 }
 
 func (i *importer) Imports(filename string) [][]ImportSpec {

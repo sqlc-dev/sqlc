@@ -1,113 +1,31 @@
 package golang
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"go/format"
 	"slices"
 	"strings"
-	"text/template"
 
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
-	"github.com/sqlc-dev/sqlc/internal/codegen/sdk"
 	"github.com/sqlc-dev/sqlc/internal/metadata"
 	"github.com/sqlc-dev/sqlc/internal/plugin"
 )
 
-type tmplCtx struct {
-	Q             string
-	Package       string
-	ModelsPackage string
-	SQLDriver     opts.SQLDriver
-	Enums         []Enum
-	Structs       []Struct
-	GoQueries     []Query
-	SqlcVersion   string
+// generator builds the syntax tree of each generated file. It holds what the
+// files have in common; the methods that build them are in the emit_*.go
+// files.
+type generator struct {
+	Options     *opts.Options
+	SQLDriver   opts.SQLDriver
+	Enums       []Enum
+	Structs     []Struct
+	Queries     []Query
+	SqlcVersion string
 
-	// TODO: Race conditions
-	SourceName string
-
-	EmitJSONTags              bool
-	JsonTagsIDUppercase       bool
-	EmitDBTags                bool
-	EmitPreparedQueries       bool
-	EmitInterface             bool
-	EmitEmptySlices           bool
-	EmitMethodsWithDBArgument bool
-	EmitEnumValidMethod       bool
-	EmitAllEnumValues         bool
-	UsesCopyFrom              bool
-	UsesBatch                 bool
-	OmitSqlcVersion           bool
-	BuildTags                 string
-	WrapErrors                bool
-}
-
-func (t *tmplCtx) OutputQuery(sourceName string) bool {
-	return t.SourceName == sourceName
-}
-
-func (t *tmplCtx) codegenDbarg() string {
-	if t.EmitMethodsWithDBArgument {
-		return "db DBTX, "
-	}
-	return ""
-}
-
-// Called as a global method since subtemplate queryCodeStdExec does not have
-// access to the toplevel tmplCtx
-func (t *tmplCtx) codegenEmitPreparedQueries() bool {
-	return t.EmitPreparedQueries
-}
-
-func (t *tmplCtx) codegenQueryMethod(q Query) string {
-	db := "q.db"
-	if t.EmitMethodsWithDBArgument {
-		db = "db"
-	}
-
-	switch q.Cmd {
-	case ":one":
-		if t.EmitPreparedQueries {
-			return "q.queryRow"
-		}
-		return db + ".QueryRowContext"
-
-	case ":many":
-		if t.EmitPreparedQueries {
-			return "q.query"
-		}
-		return db + ".QueryContext"
-
-	default:
-		if t.EmitPreparedQueries {
-			return "q.exec"
-		}
-		return db + ".ExecContext"
-	}
-}
-
-func (t *tmplCtx) codegenQueryRetval(q Query) (string, error) {
-	switch q.Cmd {
-	case ":one":
-		return "row :=", nil
-	case ":many":
-		return "rows, err :=", nil
-	case ":exec":
-		return "_, err :=", nil
-	case ":execrows", ":execlastid":
-		return "result, err :=", nil
-	case ":execresult":
-		if t.WrapErrors {
-			return "result, err :=", nil
-		}
-		return "return", nil
-	default:
-		return "", fmt.Errorf("unhandled q.Cmd case %q", q.Cmd)
-	}
+	UsesCopyFrom bool
+	UsesBatch    bool
 }
 
 func Generate(ctx context.Context, req *plugin.GenerateRequest) (*plugin.GenerateResponse, error) {
@@ -177,96 +95,46 @@ func generate(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, 
 		Structs: structs,
 	}
 
-	tctx := tmplCtx{
-		EmitInterface:             options.EmitInterface,
-		EmitJSONTags:              options.EmitJsonTags,
-		JsonTagsIDUppercase:       options.JsonTagsIdUppercase,
-		EmitDBTags:                options.EmitDbTags,
-		EmitPreparedQueries:       options.EmitPreparedQueries,
-		EmitEmptySlices:           options.EmitEmptySlices,
-		EmitMethodsWithDBArgument: options.EmitMethodsWithDbArgument,
-		EmitEnumValidMethod:       options.EmitEnumValidMethod,
-		EmitAllEnumValues:         options.EmitAllEnumValues,
-		UsesCopyFrom:              usesCopyFrom(queries),
-		UsesBatch:                 usesBatch(queries),
-		SQLDriver:                 parseDriver(options.SqlPackage),
-		Q:                         "`",
-		Package:                   options.Package,
-		ModelsPackage:             options.ModelsPackage(),
-		Enums:                     enums,
-		Structs:                   structs,
-		SqlcVersion:               req.SqlcVersion,
-		BuildTags:                 options.BuildTags,
-		OmitSqlcVersion:           options.OmitSqlcVersion,
-		WrapErrors:                options.WrapErrors,
+	g := &generator{
+		Options:      options,
+		SQLDriver:    parseDriver(options.SqlPackage),
+		Enums:        enums,
+		Structs:      structs,
+		SqlcVersion:  req.SqlcVersion,
+		UsesCopyFrom: usesCopyFrom(queries),
+		UsesBatch:    usesBatch(queries),
 	}
 
-	if tctx.UsesCopyFrom && !tctx.SQLDriver.IsPGX() && options.SqlDriver != opts.SQLDriverGoSQLDriverMySQL {
+	if g.UsesCopyFrom && !g.SQLDriver.IsPGX() && options.SqlDriver != opts.SQLDriverGoSQLDriverMySQL {
 		return nil, errors.New(":copyfrom is only supported by pgx and github.com/go-sql-driver/mysql")
 	}
 
-	if tctx.UsesCopyFrom && options.SqlDriver == opts.SQLDriverGoSQLDriverMySQL {
+	if g.UsesCopyFrom && options.SqlDriver == opts.SQLDriverGoSQLDriverMySQL {
 		if err := checkNoTimesForMySQLCopyFrom(queries); err != nil {
 			return nil, err
 		}
-		tctx.SQLDriver = opts.SQLDriverGoSQLDriverMySQL
+		g.SQLDriver = opts.SQLDriverGoSQLDriverMySQL
 	}
 
-	if tctx.UsesBatch && !tctx.SQLDriver.IsPGX() {
+	if g.UsesBatch && !g.SQLDriver.IsPGX() {
 		return nil, errors.New(":batch* commands are only supported by pgx")
 	}
 
-	funcMap := template.FuncMap{
-		"lowerTitle": sdk.LowerTitle,
-		"comment":    sdk.DoubleSlashComment,
-		"escape":     sdk.EscapeBacktick,
-		"imports":    i.Imports,
-		"hasImports": i.HasImports,
-		"hasPrefix":  strings.HasPrefix,
-
-		// These methods are Go specific, they do not belong in the codegen package
-		// (as that is language independent)
-		"dbarg":               tctx.codegenDbarg,
-		"emitPreparedQueries": tctx.codegenEmitPreparedQueries,
-		"queryMethod":         tctx.codegenQueryMethod,
-		"queryRetval":         tctx.codegenQueryRetval,
-	}
-
-	tmpl := template.Must(
-		template.New("table").
-			Funcs(funcMap).
-			ParseFS(
-				templates,
-				"templates/*.tmpl",
-				"templates/*/*.tmpl",
-			),
-	)
-
 	output := map[string]string{}
 
-	execute := func(name, templateName string) error {
+	execute := func(name, suffix string, build func(name string) *goast.File) error {
 		imports := i.Imports(name)
-		replacedQueries := replaceConflictedArg(imports, queries)
+		g.Queries = replaceConflictedArg(imports, queries)
 
-		var b bytes.Buffer
-		w := bufio.NewWriter(&b)
-		tctx.SourceName = name
-		tctx.GoQueries = replacedQueries
-		err := tmpl.ExecuteTemplate(w, templateName, &tctx)
-		w.Flush()
+		file := build(name)
+		file.Imports = importGroups(imports)
+		code, err := goast.Format(file)
 		if err != nil {
-			return err
-		}
-		code, err := format.Source(b.Bytes())
-		if err != nil {
-			fmt.Println(b.String())
+			fmt.Println(string(code))
 			return fmt.Errorf("source error: %w", err)
 		}
 
-		if templateName == "queryFile" && options.OutputFilesSuffix != "" {
-			name += options.OutputFilesSuffix
-		}
-
+		name += suffix
 		if !strings.HasSuffix(name, ".go") {
 			name += ".go"
 		}
@@ -296,26 +164,26 @@ func generate(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, 
 		batchFileName = options.OutputBatchFileName
 	}
 
-	if err := execute(dbFileName, "dbFile"); err != nil {
+	if err := execute(dbFileName, "", g.dbFile); err != nil {
 		return nil, err
 	}
 	if options.ModelsEmitEnabled() {
-		if err := execute(modelsFileName, "modelsFile"); err != nil {
+		if err := execute(modelsFileName, "", g.modelsFile); err != nil {
 			return nil, err
 		}
 	}
 	if options.EmitInterface {
-		if err := execute(querierFileName, "interfaceFile"); err != nil {
+		if err := execute(querierFileName, "", g.querierFile); err != nil {
 			return nil, err
 		}
 	}
-	if tctx.UsesCopyFrom {
-		if err := execute(copyfromFileName, "copyfromFile"); err != nil {
+	if g.UsesCopyFrom {
+		if err := execute(copyfromFileName, "", g.copyfromFile); err != nil {
 			return nil, err
 		}
 	}
-	if tctx.UsesBatch {
-		if err := execute(batchFileName, "batchFile"); err != nil {
+	if g.UsesBatch {
+		if err := execute(batchFileName, "", g.batchFile); err != nil {
 			return nil, err
 		}
 	}
@@ -326,7 +194,7 @@ func generate(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, 
 	}
 
 	for source := range files {
-		if err := execute(source, "queryFile"); err != nil {
+		if err := execute(source, options.OutputFilesSuffix, g.queryFile); err != nil {
 			return nil, err
 		}
 	}
