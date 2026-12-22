@@ -1,4 +1,4 @@
-package emit
+package golang
 
 import (
 	"fmt"
@@ -9,7 +9,6 @@ import (
 	"github.com/sqlc-dev/sqlc/internal/plugin"
 )
 
-// QueryValue is the parameters or the result of a query.
 type QueryValue struct {
 	Emit        bool
 	EmitPointer bool
@@ -48,11 +47,10 @@ func (v QueryValue) IsPointer() bool {
 	return v.EmitPointer && v.Struct != nil
 }
 
-func (v QueryValue) IsEmpty() bool {
+func (v QueryValue) isEmpty() bool {
 	return v.Typ == nil && v.Name == "" && v.Struct == nil
 }
 
-// Argument is a parameter of a query method.
 type Argument struct {
 	Name string
 	Type goast.Expr
@@ -69,14 +67,14 @@ func (v QueryValue) Pair() string {
 // Return the argument name and type for query methods. Should only be used in
 // the context of method arguments.
 func (v QueryValue) Pairs() []Argument {
-	if v.IsEmpty() {
+	if v.isEmpty() {
 		return nil
 	}
 	if !v.EmitStruct() && v.IsStruct() {
 		var out []Argument
 		for _, f := range v.Struct.Fields {
 			out = append(out, Argument{
-				Name: Escape(toLowerCase(f.Name)),
+				Name: escape(toLowerCase(f.Name)),
 				Type: f.Type,
 			})
 		}
@@ -84,7 +82,7 @@ func (v QueryValue) Pairs() []Argument {
 	}
 	return []Argument{
 		{
-			Name: Escape(v.Name),
+			Name: escape(v.Name),
 			Type: v.DefineType(),
 		},
 	}
@@ -102,7 +100,7 @@ func (v QueryValue) methodParams() []*goast.Param {
 // sliceParams returns a slice of the value as the parameter of a query
 // method that takes many of them, as :copyfrom and :batch* do.
 func (v QueryValue) sliceParams() []*goast.Param {
-	if v.IsEmpty() {
+	if v.isEmpty() {
 		return nil
 	}
 	return []*goast.Param{goast.NewParam(v.Name, goast.SliceOf(v.DefineType()))}
@@ -136,7 +134,7 @@ func (v *QueryValue) DefineType() goast.Expr {
 
 // ReturnName is the expression that returns the scanned value.
 func (v *QueryValue) ReturnName() goast.Expr {
-	name := goast.Name(Escape(v.Name))
+	name := goast.Name(escape(v.Name))
 	if v.IsPointer() {
 		return goast.Addr(name)
 	}
@@ -160,7 +158,7 @@ func (v QueryValue) UniqueFields() []Field {
 
 // usesPqArray reports whether a value of type typ goes through pq.Array.
 func (v QueryValue) usesPqArray(typ goast.Expr) bool {
-	return IsSlice(typ) && v.PqArrays
+	return isSlice(typ) && v.PqArrays
 }
 
 // namedArg is the argument expr passed for the parameter the query names
@@ -174,11 +172,11 @@ func (v QueryValue) namedArg(name string, expr goast.Expr) goast.Expr {
 
 // Params is the list of arguments that pass the value to the query.
 func (v QueryValue) Params() []goast.Expr {
-	if v.IsEmpty() {
+	if v.isEmpty() {
 		return nil
 	}
 	if v.Struct == nil {
-		arg := goast.Name(Escape(v.Name))
+		arg := goast.Name(escape(v.Name))
 		if !v.Column.IsSqlcSlice && v.usesPqArray(v.Typ) {
 			return []goast.Expr{goast.Call("pq.Array", arg)}
 		}
@@ -188,7 +186,7 @@ func (v QueryValue) Params() []goast.Expr {
 	for _, f := range v.Struct.Fields {
 		arg := v.VariableForField(f)
 		if param, ok := arg.(*goast.Ident); ok {
-			arg = goast.Name(Escape(param.Name))
+			arg = goast.Name(escape(param.Name))
 		}
 		if !f.HasSqlcSlice() && v.usesPqArray(f.Type) {
 			out = append(out, goast.Call("pq.Array", arg))
@@ -316,10 +314,10 @@ type Query struct {
 	Table *plugin.Identifier
 }
 
-func (q Query) HasRetType() bool {
+func (q Query) hasRetType() bool {
 	scanned := q.Cmd == metadata.CmdOne || q.Cmd == metadata.CmdMany ||
 		q.Cmd == metadata.CmdBatchMany || q.Cmd == metadata.CmdBatchOne
-	return scanned && !q.Ret.IsEmpty()
+	return scanned && !q.Ret.isEmpty()
 }
 
 // TableIdentifierAsGoSlice is the []string naming the table a :copyfrom
@@ -344,10 +342,13 @@ func (q Query) TableIdentifierForMySQL() string {
 	return strings.Join(escapedNames, ".")
 }
 
-func toLowerCase(str string) string {
-	if str == "" {
-		return ""
+// isSlice reports whether t is a slice other than []byte, which stands for a
+// single value.
+func isSlice(t goast.Expr) bool {
+	slice, ok := t.(*goast.ArrayType)
+	if !ok || slice.Len != nil {
+		return false
 	}
-
-	return strings.ToLower(str[:1]) + str[1:]
+	elem, ok := slice.Elem.(*goast.Ident)
+	return !ok || elem.Name != "byte"
 }

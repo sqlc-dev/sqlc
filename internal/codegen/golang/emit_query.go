@@ -1,4 +1,4 @@
-package emit
+package golang
 
 import (
 	"go/token"
@@ -7,9 +7,9 @@ import (
 	"github.com/sqlc-dev/sqlc/internal/metadata"
 )
 
-// QueryFile builds the file with the queries from one source file. The code
+// queryFile builds the file with the queries from one source file. The code
 // that runs :copyfrom and :batch* queries is in files of its own.
-func (g *Generator) QueryFile(source string) *goast.File {
+func (g *generator) queryFile(source string) *goast.File {
 	f := g.file(g.Options.Package, source)
 	for _, q := range g.Queries {
 		if q.SourceName != source || isBatch(q) {
@@ -37,7 +37,7 @@ func (g *Generator) QueryFile(source string) *goast.File {
 
 // queryType is the signature of the method that runs the query, or nil if the
 // query's command doesn't have one with this driver.
-func (g *Generator) queryType(q Query) *goast.FuncType {
+func (g *generator) queryType(q Query) *goast.FuncType {
 	var results []goast.Expr
 	switch q.Cmd {
 	case metadata.CmdOne:
@@ -65,7 +65,7 @@ func (g *Generator) queryType(q Query) *goast.FuncType {
 	return &goast.FuncType{Params: ctxParams(q.Arg.methodParams()...), Results: results}
 }
 
-func (g *Generator) queryBody(q Query) []goast.Stmt {
+func (g *generator) queryBody(q Query) []goast.Stmt {
 	body, call := g.runQuery(q)
 	switch q.Cmd {
 	case metadata.CmdOne:
@@ -88,7 +88,7 @@ func (g *Generator) queryBody(q Query) []goast.Stmt {
 	return nil
 }
 
-func (g *Generator) oneBody(q Query, call goast.Expr) []goast.Stmt {
+func (g *generator) oneBody(q Query, call goast.Expr) []goast.Stmt {
 	body := []goast.Stmt{goast.Define("row", call)}
 	if q.Arg.Pair() != q.Ret.Pair() || !goast.Equal(q.Arg.DefineType(), q.Ret.DefineType()) {
 		body = append(body, goast.Var(q.Ret.Name, q.Ret.Type(), nil))
@@ -100,7 +100,7 @@ func (g *Generator) oneBody(q Query, call goast.Expr) []goast.Stmt {
 	return append(body, goast.Return(q.Ret.ReturnName(), goast.Name("err")))
 }
 
-func (g *Generator) manyBody(q Query, call goast.Expr) []goast.Stmt {
+func (g *generator) manyBody(q Query, call goast.Expr) []goast.Stmt {
 	fail := func() []goast.Expr { return []goast.Expr{goast.Name("nil"), g.wrapErr(q)} }
 	body := []goast.Stmt{
 		goast.Define("rows, err", call),
@@ -122,7 +122,7 @@ func (g *Generator) manyBody(q Query, call goast.Expr) []goast.Stmt {
 	)
 }
 
-func (g *Generator) execBody(q Query, call goast.Expr) []goast.Stmt {
+func (g *generator) execBody(q Query, call goast.Expr) []goast.Stmt {
 	body := []goast.Stmt{goast.Define("_, err", call)}
 	switch {
 	case g.Options.WrapErrors && g.SQLDriver.IsPGX():
@@ -133,7 +133,7 @@ func (g *Generator) execBody(q Query, call goast.Expr) []goast.Stmt {
 	return append(body, goast.Return(goast.Name("err")))
 }
 
-func (g *Generator) execRowsBody(q Query, call goast.Expr) []goast.Stmt {
+func (g *generator) execRowsBody(q Query, call goast.Expr) []goast.Stmt {
 	results := []goast.Expr{goast.Call("result.RowsAffected")}
 	if g.SQLDriver.IsPGX() {
 		results = append(results, goast.Name("nil"))
@@ -145,7 +145,7 @@ func (g *Generator) execRowsBody(q Query, call goast.Expr) []goast.Stmt {
 	}
 }
 
-func (g *Generator) execResultBody(q Query, call goast.Expr) []goast.Stmt {
+func (g *generator) execResultBody(q Query, call goast.Expr) []goast.Stmt {
 	if !g.Options.WrapErrors {
 		return []goast.Stmt{goast.Return(call)}
 	}
@@ -157,7 +157,7 @@ func (g *Generator) execResultBody(q Query, call goast.Expr) []goast.Stmt {
 }
 
 // wrapErr is err, wrapped with the query's name if the options ask for that.
-func (g *Generator) wrapErr(q Query) goast.Expr {
+func (g *generator) wrapErr(q Query) goast.Expr {
 	if !g.Options.WrapErrors {
 		return goast.Name("err")
 	}
@@ -165,13 +165,13 @@ func (g *Generator) wrapErr(q Query) goast.Expr {
 }
 
 // rewrapErr replaces err with the wrapped error if it isn't nil.
-func (g *Generator) rewrapErr(q Query) goast.Stmt {
+func (g *generator) rewrapErr(q Query) goast.Stmt {
 	return goast.If(notNil(goast.Name("err")), goast.Assign("err", g.wrapErr(q)))
 }
 
 // runQuery is the call that runs the query, and the statements that have to
 // come before it.
-func (g *Generator) runQuery(q Query) ([]goast.Stmt, goast.Expr) {
+func (g *generator) runQuery(q Query) ([]goast.Stmt, goast.Expr) {
 	if !g.SQLDriver.IsPGX() && q.Arg.HasSqlcSlices() {
 		args := goast.Names("ctx", "query", "queryParams")
 		if g.emitPrepared() {
@@ -193,7 +193,7 @@ func (g *Generator) runQuery(q Query) ([]goast.Stmt, goast.Expr) {
 }
 
 // runMethod is the name of the method that runs the query.
-func (g *Generator) runMethod(q Query) string {
+func (g *generator) runMethod(q Query) string {
 	pgx, std, prepared := "q.db.Exec", "q.db.ExecContext", "q.exec"
 	switch q.Cmd {
 	case metadata.CmdOne:

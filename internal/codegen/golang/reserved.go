@@ -1,7 +1,6 @@
-package emit
+package golang
 
-// Escape adds an underscore to a name that the generated code can't use.
-func Escape(s string) string {
+func escape(s string) string {
 	if IsReserved(s) {
 		return s + "_"
 	}

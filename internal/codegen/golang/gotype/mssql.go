@@ -1,4 +1,4 @@
-package golang
+package gotype
 
 import (
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"

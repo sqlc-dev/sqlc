@@ -1,4 +1,4 @@
-package emit
+package golang
 
 import (
 	"go/token"
@@ -6,8 +6,8 @@ import (
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 )
 
-// ModelsFile builds the file with the schema's enums and tables.
-func (g *Generator) ModelsFile(string) *goast.File {
+// modelsFile builds the file with the schema's enums and tables.
+func (g *generator) modelsFile(string) *goast.File {
 	f := g.file(g.Options.ModelsPackage(), "")
 	for _, e := range g.Enums {
 		f.Decls = append(f.Decls, g.enumDecls(e)...)
@@ -39,7 +39,7 @@ func schemaComment(text string) goast.Doc {
 	return goast.Comment(text)
 }
 
-func (g *Generator) enumDecls(e Enum) []goast.Decl {
+func (g *generator) enumDecls(e Enum) []goast.Decl {
 	constants := &goast.ValueDecl{Tok: token.CONST, Grouped: true}
 	for _, c := range e.Constants {
 		constants.Specs = append(constants.Specs, &goast.ValueSpec{

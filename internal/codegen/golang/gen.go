@@ -7,12 +7,26 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sqlc-dev/sqlc/internal/codegen/golang/emit"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
 	"github.com/sqlc-dev/sqlc/internal/metadata"
 	"github.com/sqlc-dev/sqlc/internal/plugin"
 )
+
+// generator builds the syntax tree of each generated file. It holds what the
+// files have in common; the methods that build them are in the emit_*.go
+// files.
+type generator struct {
+	Options     *opts.Options
+	SQLDriver   opts.SQLDriver
+	Enums       []Enum
+	Structs     []Struct
+	Queries     []Query
+	SqlcVersion string
+
+	UsesCopyFrom bool
+	UsesBatch    bool
+}
 
 func Generate(ctx context.Context, req *plugin.GenerateRequest) (*plugin.GenerateResponse, error) {
 	options, err := opts.Parse(req)
@@ -45,7 +59,7 @@ func Generate(ctx context.Context, req *plugin.GenerateRequest) (*plugin.Generat
 	return generate(req, options, enums, structs, queries)
 }
 
-func validate(options *opts.Options, enums []emit.Enum, structs []emit.Struct, queries []emit.Query) error {
+func validate(options *opts.Options, enums []Enum, structs []Struct, queries []Query) error {
 	enumNames := make(map[string]struct{})
 	for _, enum := range enums {
 		enumNames[enum.Name] = struct{}{}
@@ -72,7 +86,7 @@ func validate(options *opts.Options, enums []emit.Enum, structs []emit.Struct, q
 	return nil
 }
 
-func generate(req *plugin.GenerateRequest, options *opts.Options, enums []emit.Enum, structs []emit.Struct, queries []emit.Query) (*plugin.GenerateResponse, error) {
+func generate(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, structs []Struct, queries []Query) (*plugin.GenerateResponse, error) {
 	i := &importer{
 		Options: options,
 		Engine:  req.Settings.Engine,
@@ -81,9 +95,9 @@ func generate(req *plugin.GenerateRequest, options *opts.Options, enums []emit.E
 		Structs: structs,
 	}
 
-	g := &emit.Generator{
+	g := &generator{
 		Options:      options,
-		SQLDriver:    parseDriver(options.SqlPackage),
+		SQLDriver:    opts.ParseDriver(options.SqlPackage),
 		Enums:        enums,
 		Structs:      structs,
 		SqlcVersion:  req.SqlcVersion,
@@ -150,26 +164,26 @@ func generate(req *plugin.GenerateRequest, options *opts.Options, enums []emit.E
 		batchFileName = options.OutputBatchFileName
 	}
 
-	if err := execute(dbFileName, "", g.DBFile); err != nil {
+	if err := execute(dbFileName, "", g.dbFile); err != nil {
 		return nil, err
 	}
 	if options.ModelsEmitEnabled() {
-		if err := execute(modelsFileName, "", g.ModelsFile); err != nil {
+		if err := execute(modelsFileName, "", g.modelsFile); err != nil {
 			return nil, err
 		}
 	}
 	if options.EmitInterface {
-		if err := execute(querierFileName, "", g.QuerierFile); err != nil {
+		if err := execute(querierFileName, "", g.querierFile); err != nil {
 			return nil, err
 		}
 	}
 	if g.UsesCopyFrom {
-		if err := execute(copyfromFileName, "", g.CopyFromFile); err != nil {
+		if err := execute(copyfromFileName, "", g.copyfromFile); err != nil {
 			return nil, err
 		}
 	}
 	if g.UsesBatch {
-		if err := execute(batchFileName, "", g.BatchFile); err != nil {
+		if err := execute(batchFileName, "", g.batchFile); err != nil {
 			return nil, err
 		}
 	}
@@ -180,7 +194,7 @@ func generate(req *plugin.GenerateRequest, options *opts.Options, enums []emit.E
 	}
 
 	for source := range files {
-		if err := execute(source, options.OutputFilesSuffix, g.QueryFile); err != nil {
+		if err := execute(source, options.OutputFilesSuffix, g.queryFile); err != nil {
 			return nil, err
 		}
 	}
@@ -196,7 +210,7 @@ func generate(req *plugin.GenerateRequest, options *opts.Options, enums []emit.E
 	return &resp, nil
 }
 
-func usesCopyFrom(queries []emit.Query) bool {
+func usesCopyFrom(queries []Query) bool {
 	for _, q := range queries {
 		if q.Cmd == metadata.CmdCopyFrom {
 			return true
@@ -205,7 +219,7 @@ func usesCopyFrom(queries []emit.Query) bool {
 	return false
 }
 
-func usesBatch(queries []emit.Query) bool {
+func usesBatch(queries []Query) bool {
 	for _, q := range queries {
 		if slices.Contains([]string{metadata.CmdBatchExec, metadata.CmdBatchMany, metadata.CmdBatchOne}, q.Cmd) {
 			return true
@@ -214,7 +228,7 @@ func usesBatch(queries []emit.Query) bool {
 	return false
 }
 
-func checkNoTimesForMySQLCopyFrom(queries []emit.Query) error {
+func checkNoTimesForMySQLCopyFrom(queries []Query) error {
 	for _, q := range queries {
 		if q.Cmd != metadata.CmdCopyFrom {
 			continue
@@ -228,7 +242,7 @@ func checkNoTimesForMySQLCopyFrom(queries []emit.Query) error {
 	return nil
 }
 
-func filterUnusedStructs(enums []emit.Enum, structs []emit.Struct, queries []emit.Query, qualifier string) ([]emit.Enum, []emit.Struct) {
+func filterUnusedStructs(enums []Enum, structs []Struct, queries []Query, qualifier string) ([]Enum, []Struct) {
 	keepTypes := make(map[string]struct{})
 
 	keep := func(t goast.Expr) {
@@ -240,7 +254,7 @@ func filterUnusedStructs(enums []emit.Enum, structs []emit.Struct, queries []emi
 	}
 
 	for _, query := range queries {
-		if !query.Arg.IsEmpty() {
+		if !query.Arg.isEmpty() {
 			keep(query.Arg.Type())
 			if query.Arg.IsStruct() {
 				for _, field := range query.Arg.Struct.Fields {
@@ -248,7 +262,7 @@ func filterUnusedStructs(enums []emit.Enum, structs []emit.Struct, queries []emi
 				}
 			}
 		}
-		if query.HasRetType() {
+		if query.hasRetType() {
 			keep(query.Ret.Type())
 			if query.Ret.IsStruct() {
 				for _, field := range query.Ret.Struct.Fields {
@@ -265,7 +279,7 @@ func filterUnusedStructs(enums []emit.Enum, structs []emit.Struct, queries []emi
 		}
 	}
 
-	keepEnums := make([]emit.Enum, 0, len(enums))
+	keepEnums := make([]Enum, 0, len(enums))
 	for _, enum := range enums {
 		_, keep := keepTypes[enum.Name]
 		_, keepNull := keepTypes["Null"+enum.Name]
@@ -275,7 +289,7 @@ func filterUnusedStructs(enums []emit.Enum, structs []emit.Struct, queries []emi
 		}
 	}
 
-	keepStructs := make([]emit.Struct, 0, len(structs))
+	keepStructs := make([]Struct, 0, len(structs))
 	for _, st := range structs {
 		if _, ok := keepTypes[st.Name]; ok {
 			keepStructs = append(keepStructs, st)

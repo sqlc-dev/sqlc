@@ -2,11 +2,77 @@ package golang
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
+	"sort"
 	"strings"
 
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
+	"github.com/sqlc-dev/sqlc/internal/codegen/sdk"
+	"github.com/sqlc-dev/sqlc/internal/plugin"
 )
+
+type Field struct {
+	Name   string // CamelCased name for Go
+	DBName string // Name as used in the DB
+	// ParamName is the name of the placeholder a parameter is bound by,
+	// when the query names it; empty otherwise and for row fields.
+	ParamName string
+	Type      goast.Expr
+	Tags      map[string]string
+	Comment   string
+	Column    *plugin.Column
+	// EmbedFields contains the embedded fields that require scanning.
+	EmbedFields []Field
+}
+
+func (gf Field) Tag() string {
+	return TagsToString(gf.Tags)
+}
+
+func (gf Field) HasSqlcSlice() bool {
+	return gf.Column.IsSqlcSlice
+}
+
+func addExtraGoStructTags(tags map[string]string, req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) {
+	for _, override := range options.Overrides {
+		oride := override.ShimOverride
+		if oride.GoType.StructTags == nil {
+			continue
+		}
+		if override.MatchesColumn(col) {
+			maps.Copy(tags, oride.GoType.StructTags)
+			continue
+		}
+		if !override.Matches(col.Table, req.Catalog.DefaultSchema) {
+			// Different table.
+			continue
+		}
+		cname := col.Name
+		if col.OriginalName != "" {
+			cname = col.OriginalName
+		}
+		if !sdk.MatchString(oride.ColumnName, cname) {
+			// Different column.
+			continue
+		}
+		// Add the extra tags.
+		maps.Copy(tags, oride.GoType.StructTags)
+	}
+}
+
+func TagsToString(tags map[string]string) string {
+	if len(tags) == 0 {
+		return ""
+	}
+	tagParts := make([]string, 0, len(tags))
+	for key, val := range tags {
+		tagParts = append(tagParts, fmt.Sprintf("%s:%q", key, val))
+	}
+	sort.Strings(tagParts)
+	return strings.Join(tagParts, " ")
+}
 
 func JSONTagName(name string, options *opts.Options) string {
 	style := options.JsonTagsCaseStyle
@@ -99,4 +165,12 @@ func toJsonCamelCase(name string, idUppercase bool) string {
 		}
 	}
 	return out.String()
+}
+
+func toLowerCase(str string) string {
+	if str == "" {
+		return ""
+	}
+
+	return strings.ToLower(str[:1]) + str[1:]
 }

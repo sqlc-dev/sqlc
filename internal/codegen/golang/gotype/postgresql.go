@@ -1,10 +1,11 @@
-package golang
+package gotype
 
 import (
 	"fmt"
 	"log"
 	"strings"
 
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
 	"github.com/sqlc-dev/sqlc/internal/codegen/sdk"
 	"github.com/sqlc-dev/sqlc/internal/debug"
@@ -34,15 +35,20 @@ func parseIdentifierString(name string) (*plugin.Identifier, error) {
 	}
 }
 
-func postgresType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) string {
+func postgresType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) goast.Expr {
+	if name := postgresBuiltinType(options, col); name != "" {
+		return goast.Type(name)
+	}
+	return postgresUserType(req, options, col)
+}
+
+// postgresBuiltinType is the Go type, as source, for a type that comes with
+// PostgreSQL or an extension. It is empty for any other type.
+func postgresBuiltinType(options *opts.Options, col *plugin.Column) string {
 	columnType := sdk.DataType(col.Type)
 	notNull := col.NotNull || col.IsArray
-	driver := parseDriver(options.SqlPackage)
+	driver := opts.ParseDriver(options.SqlPackage)
 	emitPointersForNull := driver.IsPGX() && options.EmitPointersForNullTypes
-	emitPointersForNullEnums := emitPointersForNull
-	if options.EmitPointersForNullEnumTypes != nil {
-		emitPointersForNullEnums = driver.IsPGX() && *options.EmitPointersForNullEnumTypes
-	}
 
 	switch columnType {
 	case "serial", "serial4", "pg_catalog.serial4":
@@ -564,56 +570,75 @@ func postgresType(req *plugin.GenerateRequest, options *opts.Options, col *plugi
 		return "any"
 
 	default:
-		rel, err := parseIdentifierString(columnType)
-		if err != nil {
-			// TODO: Should this actually return an error here?
-			return "any"
-		}
-		if rel.Schema == "" {
-			rel.Schema = req.Catalog.DefaultSchema
-		}
-
-		for _, schema := range req.Catalog.Schemas {
-			if schema.Name == "pg_catalog" || schema.Name == "information_schema" {
-				continue
-			}
-
-			for _, enum := range schema.Enums {
-				if rel.Name == enum.Name && rel.Schema == schema.Name {
-					if notNull {
-						if schema.Name == req.Catalog.DefaultSchema {
-							return StructName(enum.Name, options)
-						}
-						return StructName(schema.Name+"_"+enum.Name, options)
-					} else {
-						nullPrefix := "Null"
-						if emitPointersForNullEnums {
-							nullPrefix = "*"
-						}
-						if schema.Name == req.Catalog.DefaultSchema {
-							return nullPrefix + StructName(enum.Name, options)
-						}
-						return nullPrefix + StructName(schema.Name+"_"+enum.Name, options)
-					}
-				}
-			}
-
-			for _, ct := range schema.CompositeTypes {
-				if rel.Name == ct.Name && rel.Schema == schema.Name {
-					if notNull {
-						return "string"
-					}
-					if emitPointersForNull {
-						return "*string"
-					}
-					return "sql.NullString"
-				}
-			}
-		}
+		return ""
 	}
 
 	if debug.Active {
 		log.Printf("unknown PostgreSQL type: %s\n", columnType)
 	}
 	return "any"
+}
+
+// postgresUserType is the Go type for an enum or a composite type of the
+// schema.
+func postgresUserType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column) goast.Expr {
+	columnType := sdk.DataType(col.Type)
+	notNull := col.NotNull || col.IsArray
+	isPGX := opts.ParseDriver(options.SqlPackage).IsPGX()
+	emitPointersForNull := isPGX && options.EmitPointersForNullTypes
+	emitPointersForNullEnums := emitPointersForNull
+	if options.EmitPointersForNullEnumTypes != nil {
+		emitPointersForNullEnums = isPGX && *options.EmitPointersForNullEnumTypes
+	}
+
+	rel, err := parseIdentifierString(columnType)
+	if err != nil {
+		// TODO: Should this actually return an error here?
+		return goast.Name("any")
+	}
+	if rel.Schema == "" {
+		rel.Schema = req.Catalog.DefaultSchema
+	}
+
+	for _, schema := range req.Catalog.Schemas {
+		if schema.Name == "pg_catalog" || schema.Name == "information_schema" {
+			continue
+		}
+
+		for _, enum := range schema.Enums {
+			if rel.Name != enum.Name || rel.Schema != schema.Name {
+				continue
+			}
+			name := enum.Name
+			if schema.Name != req.Catalog.DefaultSchema {
+				name = schema.Name + "_" + enum.Name
+			}
+			name = StructName(name, options)
+			switch {
+			case notNull:
+				return goast.Name(name)
+			case emitPointersForNullEnums:
+				return goast.Ptr(goast.Name(name))
+			}
+			return goast.Name("Null" + name)
+		}
+
+		for _, ct := range schema.CompositeTypes {
+			if rel.Name != ct.Name || rel.Schema != schema.Name {
+				continue
+			}
+			switch {
+			case notNull:
+				return goast.Name("string")
+			case emitPointersForNull:
+				return goast.Ptr(goast.Name("string"))
+			}
+			return goast.Name("sql.NullString")
+		}
+	}
+
+	if debug.Active {
+		log.Printf("unknown PostgreSQL type: %s\n", columnType)
+	}
+	return goast.Name("any")
 }
