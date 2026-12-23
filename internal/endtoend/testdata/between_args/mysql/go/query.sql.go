@@ -7,7 +7,78 @@ package querytest
 
 import (
 	"context"
+	"database/sql"
 )
+
+const getBetweenJoinedDiscountPrices = `-- name: GetBetweenJoinedDiscountPrices :many
+SELECT  p.id, p.name, p.price
+FROM    products AS p
+JOIN    discounts AS d ON p.id = d.product_id
+WHERE   d.price BETWEEN ? AND ?
+`
+
+type GetBetweenJoinedDiscountPricesParams struct {
+	FromPrice sql.NullInt64
+	ToPrice   sql.NullInt64
+}
+
+func (q *Queries) GetBetweenJoinedDiscountPrices(ctx context.Context, arg GetBetweenJoinedDiscountPricesParams) ([]Product, error) {
+	rows, err := q.db.QueryContext(ctx, getBetweenJoinedDiscountPrices, arg.FromPrice, arg.ToPrice)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Product
+	for rows.Next() {
+		var i Product
+		if err := rows.Scan(&i.ID, &i.Name, &i.Price); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getBetweenJoinedProductPrices = `-- name: GetBetweenJoinedProductPrices :many
+SELECT  products.id, products.name, products.price
+FROM    discounts
+JOIN    products ON products.id = discounts.product_id
+WHERE   products.price BETWEEN ? AND ?
+`
+
+type GetBetweenJoinedProductPricesParams struct {
+	FromPrice int32
+	ToPrice   int32
+}
+
+func (q *Queries) GetBetweenJoinedProductPrices(ctx context.Context, arg GetBetweenJoinedProductPricesParams) ([]Product, error) {
+	rows, err := q.db.QueryContext(ctx, getBetweenJoinedProductPrices, arg.FromPrice, arg.ToPrice)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Product
+	for rows.Next() {
+		var i Product
+		if err := rows.Scan(&i.ID, &i.Name, &i.Price); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const getBetweenPrices = `-- name: GetBetweenPrices :many
 SELECT  id, name, price

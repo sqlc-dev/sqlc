@@ -1,0 +1,2 @@
+# package querytest
+query.sql:4:7: column reference "price" is ambiguous

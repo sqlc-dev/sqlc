@@ -1,0 +1,2 @@
+CREATE TABLE products (id BIGINT NOT NULL PRIMARY KEY, price INT NOT NULL);
+CREATE TABLE discounts (product_id BIGINT NOT NULL, price BIGINT);
