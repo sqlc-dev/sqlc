@@ -21,6 +21,9 @@ type CommentSyntax struct {
 	SlashStar bool
 }
 
+// LineNumber returns the 1-based line and column of the first character at or
+// after offset head in source that is neither whitespace nor part of a "--"
+// comment.
 func LineNumber(source string, head int) (int, int) {
 	// Calculate the true line and column number for a query, ignoring spaces
 	var comment bool
