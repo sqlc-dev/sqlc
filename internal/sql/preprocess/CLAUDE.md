@@ -12,6 +12,7 @@ parsers, converters and `astutils` traversals only ever deal with SQL.
 | `sqlc.slice(name)` | the placeholder wrapped in `/*SLICE:name*/` |
 | `sqlc.embed(table)` | `table.*` |
 | `@name` | the native placeholder, on dialects where `@` is sqlc syntax |
+| `:name` / `$name` | the native placeholder, on SQLite only |
 
 Native placeholders by dialect:
 
@@ -43,6 +44,8 @@ top-level semicolons and, for each statement:
 2. `number` assigns placeholder numbers. Numbered dialects keep the numbers the
    user wrote and fill in the gaps; `?` dialects renumber everything in source
    order, because each `?` is its own argument.
+   A SQLite statement with a bare `?` in it is numbered and written the way a
+   `?` dialect is, since SQLite numbers a bare `?` from the ones before it.
 3. The statement is rewritten into the output buffer and a `Statement` records
    what changed.
 
