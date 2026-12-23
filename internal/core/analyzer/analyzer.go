@@ -262,10 +262,52 @@ func (a *analyzer) typeLimit(n ast.Node) error {
 }
 
 func (a *analyzer) typeValuesLists(l *ast.List) error {
-	for _, row := range listItems(l) {
-		if _, err := a.typeExpr(row); err != nil {
-			return err
+	var colTypes []exprType
+	for _, item := range listItems(l) {
+		row, ok := item.(*ast.List)
+		if !ok {
+			if _, err := a.typeExpr(item); err != nil {
+				return err
+			}
+			continue
 		}
+		cells := listItems(row)
+		if colTypes == nil {
+			colTypes = make([]exprType, len(cells))
+		}
+		for i, cell := range cells {
+			t, err := a.typeExpr(cell)
+			if err != nil {
+				return err
+			}
+			if i >= len(colTypes) {
+				continue
+			}
+			if colTypes[i].typeOID == 0 && colTypes[i].expr == nil {
+				nullable := colTypes[i].nullable || t.nullable
+				colTypes[i] = t
+				colTypes[i].nullable = nullable
+			} else if t.nullable {
+				colTypes[i].nullable = true
+			}
+		}
+	}
+
+	a.columns = make([]core.Column, len(colTypes))
+	for i, t := range colTypes {
+		if t.typeOID == 0 && t.expr == nil {
+			if oid, ok := a.cat.UntypedTypeOID(); ok {
+				t = exprType{typeOID: oid, nullable: true}
+			}
+		}
+		col := core.Column{
+			Name:    fmt.Sprintf("column%d", i+1),
+			TypeOID: t.typeOID,
+			NotNull: !t.nullable,
+		}
+		col.DataType, col.IsArray = a.typeNameOf(t)
+		col.Type = a.typeExprOf(t)
+		a.columns[i] = col
 	}
 	return nil
 }
