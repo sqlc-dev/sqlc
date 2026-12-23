@@ -55,7 +55,7 @@ snake_case keys and a `tag` that names each node's type.
 - (sqlite) Fix query text cut short by multi-byte characters in comments (#4535, #4568)
 - (sqlite) Apply `GROUP BY` in queries that also have a `WHERE` clause (#4535)
 - (sqlite) Read `NOT NULL` constraints from the database analyzer (#4234)
-- (sqlite) Bind every parameter by position in queries that mix `?` with named parameters (#PRNUM)
+- (sqlite) Bind every parameter by position in queries that mix `?` with named parameters (#4777)
 - (mysql) Accept `JSON_TABLE`, expression defaults, triggers, functions, procedures and events in schemas (#4576)
 - (codegen/golang) Respect the engine selector on global Go type overrides (#4637)
 - Fix panics found by fuzzing queries (#4770)
@@ -70,7 +70,7 @@ snake_case keys and a `tag` that names each node's type.
 - Update the Python plugin's status to Beta and Stable (#4594)
 - Explain how to use the Go 1.27 `uuid` package with overrides (#4599)
 - Add a Rust plugin (#4760)
-- Document the options that write models to a separate package (#PRNUM)
+- Document the options that write models to a separate package (#4776)
 
 ### Features
 
