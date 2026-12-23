@@ -5,9 +5,11 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/sqlc-dev/sqlc/internal/config"
 	"github.com/sqlc-dev/sqlc/internal/sql/ast"
 	"github.com/sqlc-dev/sqlc/internal/sql/astutils"
 	"github.com/sqlc-dev/sqlc/internal/sql/catalog"
+	"github.com/sqlc-dev/sqlc/internal/sql/lang"
 	"github.com/sqlc-dev/sqlc/internal/sql/named"
 	"github.com/sqlc-dev/sqlc/internal/sql/preprocess"
 	"github.com/sqlc-dev/sqlc/internal/sql/sqlerr"
@@ -19,6 +21,32 @@ func dataType(n *ast.TypeName) string {
 	} else {
 		return n.Name
 	}
+}
+
+// mysqlCountComparison returns the COUNT function when a parameter is
+// compared directly with COUNT(column), in either order.
+func (comp *Compiler) mysqlCountComparison(expr *ast.A_Expr, param *ast.ParamRef, col *ast.ColumnRef) *catalog.Function {
+	if comp.conf.Engine != config.EngineMySQL || !lang.IsComparisonOperator(astutils.Join(expr.Name, "")) {
+		return nil
+	}
+	other := expr.Lexpr
+	if expr.Lexpr == param {
+		other = expr.Rexpr
+	} else if expr.Rexpr != param {
+		return nil
+	}
+	call, ok := other.(*ast.FuncCall)
+	if !ok || call.Func == nil || call.Func.Schema != "" || call.Func.Name != "count" {
+		return nil
+	}
+	if call.Args == nil || len(call.Args.Items) != 1 || call.Args.Items[0] != col {
+		return nil
+	}
+	fn, err := comp.catalog.ResolveFuncCall(call)
+	if err != nil || fn == nil || fn.ReturnType == nil {
+		return nil
+	}
+	return fn
 }
 
 func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, args []paramRef, params *named.ParamSet, embeds preprocess.EmbedSet) ([]Parameter, error) {
@@ -230,6 +258,13 @@ func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, 
 						found += 1
 						if ref.name != "" {
 							key = ref.name
+						}
+
+						// Keep the column lookup and inferred name, but the
+						// parameter matches the count, not the counted column.
+						if fn := comp.mysqlCountComparison(n, ref.ref, node); fn != nil {
+							c = &catalog.Column{Name: c.Name, Type: *fn.ReturnType, IsNotNull: !fn.ReturnTypeNullable}
+							table = nil
 						}
 
 						defaultP := named.NewInferredParam(key, c.IsNotNull)
