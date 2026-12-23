@@ -5,10 +5,10 @@ for anyone considering opening an **issue** or **discussion**.
 
 ## I'd like to contribute code
 
-**Pull requests aren't accepted**. All development is now done via coding
-agents. I know that may rub some existing users the wrong way, but I it's the
+**Pull requests aren't accepted.** All development is now done via coding
+agents. I know that may rub some existing users the wrong way, but it's the
 only way I can make the large refactors necessary to support sqlc in the long
-term. Code is now cheap! I instead need help design new features and triaging
+term. Code is now cheap! I instead need help designing new features and triaging
 bugs.
 
 ## I have a bug! / Something isn't working
@@ -30,7 +30,7 @@ implemented at some point in the future.
 
 ### I have a question which is neither a bug report nor a feature request
 
-Open an [Q&A discussion], or join our [Discord Server] and ask away in the
+Open a [Q&A discussion], or join our [Discord Server] and ask away in the
 `#help` forum channel.
 
 [Q&A discussion]: https://github.com/sqlc-dev/sqlc/discussions/new?category=q-a
