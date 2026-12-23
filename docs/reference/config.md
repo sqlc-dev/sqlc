@@ -185,6 +185,14 @@ The `gen` mapping supports the following keys:
   - Customize the name of the db file. Defaults to `db.go`.
 - `output_models_file_name`:
   - Customize the name of the models file. Defaults to `models.go`.
+- `output_models_import`:
+  - The import path of the package that holds the models, when it isn't the package that holds the queries. Required when any of the three options below is set.
+- `output_models_path`:
+  - Output directory for the models file. Required unless `output_models_emit` is `false`, and must differ from `out`.
+- `output_models_package`:
+  - The package name to use for the models file. Defaults to the last element of `output_models_path`, or of `output_models_import` when there is no path.
+- `output_models_emit`:
+  - If `false`, don't write a models file, and use the one another `sql` block writes to `output_models_import`. Defaults to `true`.
 - `output_querier_file_name`:
   - Customize the name of the querier file. Defaults to `querier.go`.
 - `output_copyfrom_file_name`:
