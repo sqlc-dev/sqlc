@@ -1,6 +1,129 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+(v1-32-0)=
+## [1.32.0](https://github.com/sqlc-dev/sqlc/releases/tag/v1.32.0)
+Released 2026-12-23
+
+### Release notes
+
+#### New engines
+
+ClickHouse, DuckDB, Spanner (`googlesql`) and SQL Server (`mssql`) join
+PostgreSQL, MySQL and SQLite. `sqlc generate` writes Go code for them that uses
+`database/sql`. Support for all four is in beta; see
+[Database and language support](./language-support.md).
+
+#### New commands
+
+- [`sqlc fmt`](../howto/fmt.md) formats PostgreSQL, MySQL and SQLite query
+  files, keeping their comments.
+- [`sqlc analyze`](../howto/analyze.md) prints a query's result columns and
+  parameters as JSON, without a configuration file or a database.
+
+Both are in beta.
+
+#### New parsers
+
+The PostgreSQL, MySQL and SQLite parsers are now written in Go. PostgreSQL
+queries can use PostgreSQL 18 syntax, and sqlc no longer needs cgo.
+
+#### What changes in generated code
+
+- Go code uses `any` instead of `interface{}`. The two are the same type.
+- The constant for a query named `Any` is now `any_`.
+- MySQL: `TRUE` and `FALSE` in a select list are `bool` instead of `int32`.
+- SQLite: `TRUE` and `FALSE` in a select list are `bool` instead of `int64`,
+  and a number with a decimal point is `float64` instead of `int64`.
+- SQLite: the types of built-in functions now match what SQLite returns. For
+  example, `group_concat` is a nullable string instead of a string, `datetime`
+  is a nullable string instead of `any`, and `ceil` and `floor` are `float64`
+  instead of `int64`.
+- SQLite: a column declared `TEXT NULL` is a nullable string instead of `any`.
+
+#### What was removed
+
+- The `--remote` and `--no-remote` flags, along with remote code generation.
+- The `analyzerv2` experiment, and `only` as a value of `analyzer.database`.
+
+`sqlc parse` also prints different JSON: one array for the whole file, with
+snake_case keys and a `tag` that names each node's type.
+
+### Bug Fixes
+
+- (postgresql) Support `OLD` and `NEW` in `RETURNING` clauses (#4562)
+- (sqlite) Fix query text cut short by multi-byte characters in comments (#4535, #4568)
+- (sqlite) Apply `GROUP BY` in queries that also have a `WHERE` clause (#4535)
+- (sqlite) Read `NOT NULL` constraints from the database analyzer (#4234)
+- (sqlite) Bind every parameter by position in queries that mix `?` with named parameters (#PRNUM)
+- (mysql) Accept `JSON_TABLE`, expression defaults, triggers, functions, procedures and events in schemas (#4576)
+- (codegen/golang) Respect the engine selector on global Go type overrides (#4637)
+- Fix panics found by fuzzing queries (#4770)
+
+### Documentation
+
+- Fix the return value of `CreateAuthor` in the SQLite tutorial (#4422, #4511)
+- Fix the managed databases link in the migration guide (#4540)
+- Use `go build .` in the getting started tutorials (#4565)
+- Make `docs/` a pure Markdown directory, and lint it (#4583, #4584)
+- Note that `analyze`, `parse` and `fmt` are in beta (#4588)
+- Update the Python plugin's status to Beta and Stable (#4594)
+- Explain how to use the Go 1.27 `uuid` package with overrides (#4599)
+- Add a Rust plugin (#4760)
+- Document the options that write models to a separate package (#PRNUM)
+
+### Features
+
+- Add `sqlc analyze` (#4476, #4538)
+- Add `sqlc fmt` for SQLite (#4580), PostgreSQL (#4587) and MySQL (#4595, #4596)
+- (codegen/golang) Generate code for ClickHouse, DuckDB, Spanner and SQL Server (#4621)
+- (codegen/golang) Write models to a separate package with the `output_models_*` options (#4421)
+- (codegen/golang) Emit `any` instead of `interface{}` (#4574)
+- (plugins) Add the full type of a column to the plugin request as `type_expr` (#4621)
+- (clickhouse) Add type inference (#4521, #4603)
+- (duckdb) Add the DuckDB engine (#4585)
+- (duckdb) Resolve the `rowid` pseudo-column (#4697, #4722)
+- (duckdb) Preserve `OFFSET` parameters with a percentage `LIMIT` (#4701)
+- (googlesql) Add the GoogleSQL engine (#4504, #4533)
+- (googlesql) Support Spanner schemas and arrays (#4645)
+- (mssql) Add the SQL Server engine (#4571)
+- (parse, analyze) Tag every node in the JSON output with its type (#4592)
+- Add the `coreanalyzer` experiment, which runs `generate` through the analysis used by `analyze` (#4544, #4567, #4579)
+
+### Refactor
+
+- (codegen/golang) Build Go code from a syntax tree instead of templates (#4768)
+- (postgresql) Replace pg_query_go with sqlc-dev/oliphant (#4561)
+- (mysql) Replace the TiDB parser with sqlc-dev/marino (#4414, #4572)
+- (sqlite) Replace the ANTLR parser with sqlc-dev/meyer (#4535)
+- (postgresql) Move the extension catalog to seed files (#4543)
+- Rewrite sqlc syntax to native bind parameters before parsing (#4537)
+- Redesign the cache as a content-addressable store and an action cache (#4539)
+- Read `SQLCDEBUG` settings through a registry (#4420)
+- Remove remote code generation (#4417)
+- Remove the `analyzerv2` experiment (#4545)
+- Keep one type row per expression in the analysis core (#4618)
+- Use prepared statements in the analysis catalog (#4534, #4542)
+
+### Testing
+
+- Run the end-to-end tests through the analysis core (#4548)
+- Add goldeneye, which checks sqlc's dialects and analysis against live databases (#4605, #4606, #4608, #4610, #4616, #4619)
+- Format the SQLite end-to-end queries with `sqlc fmt` (#4582)
+- Run Spanner Omni on kernels without IPv6 (#4641)
+
+### Build
+
+- Upgrade to Go 1.27 (#4474, #4475, #4739)
+- Upgrade the SQL parsers to their latest releases (#4643, #4729)
+- Upgrade github.com/ncruces/go-sqlite3 to v0.39.0 (#4412, #4531, #4639, #4753)
+- Switch from github.com/google/cel-go to cel.dev/cel-go (#4602)
+- Resolve govulncheck findings (#4528, #4566, #4636)
+- Add a NOTICE file for Apache-2.0 dependencies (#4569)
+- Update every Go module with dependabot (#4640)
+- Authenticate buf's setup in CI (#4547)
+- (deps) 36 dependabot bumps (collapsed from individual entries)
+
 (v1-31-1)=
 ## [1.31.1](https://github.com/sqlc-dev/sqlc/releases/tag/v1.31.1)
 Released 2026-04-22
