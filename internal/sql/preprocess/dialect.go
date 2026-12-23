@@ -30,6 +30,10 @@ type Dialect struct {
 	// It is false for MySQL, where "@name" is a user variable.
 	AtSign bool
 
+	// ColonDollar reports whether ":name" and "$name" are bind parameters. They
+	// are SQLite's own syntax, and name a parameter the way "@name" does.
+	ColonDollar bool
+
 	// DollarQuote reports whether $tag$ ... $tag$ string literals are valid.
 	DollarQuote bool
 
@@ -82,11 +86,12 @@ var dialects = map[config.Engine]Dialect{
 		FoldIdentifier:    true,
 	},
 	config.EngineSQLite: {
-		Style:     StyleOrdinal,
-		AtSign:    true,
-		Question:  true,
-		Backtick:  true,
-		Backslash: true,
+		Style:       StyleOrdinal,
+		AtSign:      true,
+		ColonDollar: true,
+		Question:    true,
+		Backtick:    true,
+		Backslash:   true,
 	},
 	// ClickHouse binds with an unnumbered ?, like MySQL, and its identifiers
 	// keep their case.
