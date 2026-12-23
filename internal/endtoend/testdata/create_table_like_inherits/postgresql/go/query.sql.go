@@ -10,24 +10,46 @@ import (
 )
 
 const getBase = `-- name: GetBase :one
-SELECT id, note FROM base LIMIT 1
+SELECT id, memo FROM base LIMIT 1
 `
 
 func (q *Queries) GetBase(ctx context.Context) (Base, error) {
 	row := q.db.QueryRowContext(ctx, getBase)
 	var i Base
-	err := row.Scan(&i.ID, &i.Note)
+	err := row.Scan(&i.ID, &i.Memo)
 	return i, err
 }
 
 const getChild = `-- name: GetChild :one
-SELECT id, note FROM child LIMIT 1
+SELECT id, memo FROM child LIMIT 1
 `
 
 func (q *Queries) GetChild(ctx context.Context) (Child, error) {
 	row := q.db.QueryRowContext(ctx, getChild)
 	var i Child
-	err := row.Scan(&i.ID, &i.Note)
+	err := row.Scan(&i.ID, &i.Memo)
+	return i, err
+}
+
+const getParentChild = `-- name: GetParentChild :one
+SELECT id, count, title FROM parent_child LIMIT 1
+`
+
+func (q *Queries) GetParentChild(ctx context.Context) (ParentChild, error) {
+	row := q.db.QueryRowContext(ctx, getParentChild)
+	var i ParentChild
+	err := row.Scan(&i.ID, &i.Count, &i.Title)
+	return i, err
+}
+
+const getPlainChild = `-- name: GetPlainChild :one
+SELECT id, count, title FROM plain_child LIMIT 1
+`
+
+func (q *Queries) GetPlainChild(ctx context.Context) (PlainChild, error) {
+	row := q.db.QueryRowContext(ctx, getPlainChild)
+	var i PlainChild
+	err := row.Scan(&i.ID, &i.Count, &i.Title)
 	return i, err
 }
 

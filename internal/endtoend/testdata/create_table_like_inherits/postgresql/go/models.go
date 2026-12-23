@@ -10,12 +10,12 @@ import (
 
 type Base struct {
 	ID   sql.NullInt64
-	Note sql.NullString
+	Memo sql.NullString
 }
 
 type Child struct {
 	ID   sql.NullInt64
-	Note string
+	Memo sql.NullString
 }
 
 type Lookup struct {
@@ -26,6 +26,24 @@ type Lookup struct {
 type LookupRiskType struct {
 	Key    string
 	Parent sql.NullString
+}
+
+type Parent struct {
+	ID    int64
+	Count int64
+	Title string
+}
+
+type ParentChild struct {
+	ID    int64
+	Count int64
+	Title string
+}
+
+type PlainChild struct {
+	ID    int64
+	Count int64
+	Title string
 }
 
 type Template struct {

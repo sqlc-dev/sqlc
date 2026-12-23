@@ -20,7 +20,7 @@ type Llc struct {
 type Organisation struct {
 	PartyID   uuid.UUID
 	Name      string
-	LegalName sql.NullString
+	LegalName string
 }
 
 type Party struct {

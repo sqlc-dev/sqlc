@@ -18,7 +18,7 @@ type Llc struct {
 type Organisation struct {
 	PartyID   pgtype.UUID
 	Name      string
-	LegalName pgtype.Text
+	LegalName string
 }
 
 type Party struct {

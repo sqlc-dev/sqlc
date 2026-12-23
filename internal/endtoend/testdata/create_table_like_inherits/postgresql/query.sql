@@ -9,3 +9,9 @@ SELECT * FROM template LIMIT 1;
 
 -- name: GetChild :one
 SELECT * FROM child LIMIT 1;
+
+-- name: GetParentChild :one
+SELECT id, count, title FROM parent_child LIMIT 1;
+
+-- name: GetPlainChild :one
+SELECT id, count, title FROM plain_child LIMIT 1;
