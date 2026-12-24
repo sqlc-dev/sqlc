@@ -49,9 +49,10 @@ type TypeInfo struct {
 // IsFamily reports whether the row is a family rather than an instance.
 func (t TypeInfo) IsFamily() bool { return t.FamilyOID == 0 }
 
-// typeCache remembers what the catalog holds about a type. A row never
-// changes once written, and a restored catalog is read-only, so a cached
-// answer is good for the life of the catalog. Analysis runs concurrently on
+// typeCache remembers what the catalog holds about a type. A row changes only
+// while a schema is applied, by the methods in declared.go, which reset the
+// cache, and a restored catalog is read-only, so a cached answer is good
+// until then. Analysis runs concurrently on
 // a restored catalog, so the cache is locked.
 type typeCache struct {
 	mu            sync.RWMutex
@@ -84,6 +85,26 @@ func (c *typeCache) putNamespace(oid int64, name string) {
 	}
 	c.namespaces[oid] = name
 	c.namespaceOIDs[name] = oid
+}
+
+// putNamespaceOID remembers the namespace a name refers to, without taking
+// the name for the namespace's own: a folded name refers to one too.
+func (c *typeCache) putNamespaceOID(name string, oid int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.namespaces == nil {
+		c.namespaces = map[int64]string{}
+		c.namespaceOIDs = map[string]int64{}
+	}
+	c.namespaceOIDs[name] = oid
+}
+
+// resetTypes forgets every type, for after a row changed.
+func (c *typeCache) resetTypes() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.infos = nil
+	c.exprs = nil
 }
 
 func (c *typeCache) info(oid int64) (TypeInfo, bool) {
@@ -132,13 +153,12 @@ func (c *Catalog) CreateTypeSpec(t TypeSpec) (int64, error) {
 		}
 		t.NamespaceOID = oid
 	}
-	name := strings.ToLower(t.Name)
 	expr := t.Expr
 	if expr == "" {
-		expr = name
+		expr = strings.ToLower(t.Name)
 	}
 	oid, err := c.q.CreateType(context.Background(), catalogdb.CreateTypeParams{
-		Name:         name,
+		Name:         t.Name,
 		Expr:         expr,
 		Typtype:      t.Typtype,
 		Category:     nullString(t.Category),
@@ -167,8 +187,13 @@ const ArraySuffix = "[]"
 // compared.
 func (c *Catalog) CreateUserType(name, category string) (int64, error) {
 	typtype := "b"
-	if category == "E" {
+	switch category {
+	case "E":
 		typtype = "e"
+	case "U":
+		// Nothing has said what the name is yet. A CREATE TYPE later in the
+		// schema, or in a file read after this one, may.
+		typtype = typtypeUndeclared
 	}
 	nsOID, bare, err := c.declaredTypeNamespace(strings.ToLower(name))
 	if err != nil {
@@ -194,6 +219,7 @@ func (c *Catalog) CreateUserType(name, category string) (int64, error) {
 			if err != nil {
 				return 0, err
 			}
+			spec.Typtype = "b"
 			spec.BaseOID = baseOID
 			spec.Category = base.Category
 			return c.CreateTypeSpec(spec)
@@ -312,17 +338,18 @@ func (c *Catalog) defaultNamespaceOIDs() ([]int64, error) {
 }
 
 // namespaceOIDByName is NamespaceOID with the answer remembered, since a
-// type lookup asks for the same few namespaces every time. A namespace
+// type lookup asks for the same few namespaces every time, and with the
+// name's case ignored, since a type's name comes folded. A namespace
 // created after the answer was cached is found on the next miss.
 func (c *Catalog) namespaceOIDByName(name string) (int64, error) {
 	if oid, ok := c.types.namespaceOID(name); ok {
 		return oid, nil
 	}
-	oid, err := c.NamespaceOID(name)
+	oid, err := c.q.NamespaceOIDFold(context.Background(), name)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("namespace %q: %w", name, err)
 	}
-	c.types.putNamespace(oid, name)
+	c.types.putNamespaceOID(name, oid)
 	return oid, nil
 }
 
@@ -346,10 +373,11 @@ func (c *Catalog) familyOIDByQualifiedName(name string) (int64, error) {
 
 // TypeDeclared reports whether a schema's CREATE TYPE would redeclare a
 // type: one of that name in the namespace the name qualifies, or in the
-// default namespaces for a bare name.
+// default namespaces for a bare name. A name the schema has used and not
+// declared is still free to be.
 func (c *Catalog) TypeDeclared(name string) bool {
-	_, err := c.familyOIDByQualifiedName(strings.ToLower(name))
-	return err == nil
+	info, ok := c.declaredType(name)
+	return ok && info.Typtype != typtypeUndeclared
 }
 
 // splitQualifiedName splits "myschema.mood" into its namespace and name. A
@@ -375,7 +403,7 @@ func (c *Catalog) declaredTypeNamespace(name string) (int64, string, error) {
 			return 0, bare, nil
 		}
 	}
-	oid, err := c.NamespaceOID(ns)
+	oid, err := c.namespaceOIDByName(ns)
 	if err != nil {
 		if oid, err = c.CreateNamespace(ns); err != nil {
 			return 0, "", err
@@ -386,9 +414,12 @@ func (c *Catalog) declaredTypeNamespace(name string) (int64, string, error) {
 
 // CreateTypeWithArgs registers a declared type that has arguments of its own
 // — a composite's fields, an enum's labels — as a family row carrying them.
-// The arguments' types are interned first.
+// The arguments' types are interned first. A name the schema used before
+// declaring it keeps its row, which becomes the declared type's.
 func (c *Catalog) CreateTypeWithArgs(spec TypeSpec, args []TypeArg) (int64, error) {
-	nsOID, bare, err := c.declaredTypeNamespace(strings.ToLower(spec.Name))
+	used, reuse := c.declaredType(spec.Name)
+	reuse = reuse && used.Typtype == typtypeUndeclared
+	nsOID, bare, err := c.declaredTypeNamespace(spec.Name)
 	if err != nil {
 		return 0, fmt.Errorf("create type %q: %w", spec.Name, err)
 	}
@@ -412,6 +443,21 @@ func (c *Catalog) CreateTypeWithArgs(spec TypeSpec, args []TypeArg) (int64, erro
 		}
 		argOIDs[i] = oid
 	}
+	if reuse {
+		used.Name = spec.Name
+		used.Typtype = spec.Typtype
+		used.Category = spec.Category
+		used.ElementOID = spec.ElementOID
+		used.BaseOID = spec.BaseOID
+		used.NotNull = spec.NotNull
+		if err := c.updateType(used); err != nil {
+			return 0, err
+		}
+		if err := c.respellInstances(used.OID); err != nil {
+			return 0, err
+		}
+		return used.OID, c.insertTypeArgs(used.OID, spec.Name, args, argOIDs)
+	}
 	oid, err := c.CreateTypeSpec(spec)
 	if err != nil {
 		return 0, err
@@ -419,7 +465,7 @@ func (c *Catalog) CreateTypeWithArgs(spec TypeSpec, args []TypeArg) (int64, erro
 	if err := c.createComparisons(oid); err != nil {
 		return 0, err
 	}
-	return oid, c.insertTypeArgs(oid, spec.Expr, args, argOIDs)
+	return oid, c.insertTypeArgs(oid, spec.Name, args, argOIDs)
 }
 
 // insertTypeArgs writes a type's argument rows.

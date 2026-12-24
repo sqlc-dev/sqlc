@@ -12,18 +12,19 @@ import (
 )
 
 const classAttributes = `-- name: ClassAttributes :many
-SELECT oid, name, type_oid, not_null, hidden
+SELECT oid, name, type_oid, not_null, hidden, source_oid
 FROM sql_attribute
 WHERE class_oid = ?
 ORDER BY num
 `
 
 type ClassAttributesRow struct {
-	Oid     int64
-	Name    string
-	TypeOid int64
-	NotNull int64
-	Hidden  int64
+	Oid       int64
+	Name      string
+	TypeOid   int64
+	NotNull   int64
+	Hidden    int64
+	SourceOid int64
 }
 
 func (q *Queries) ClassAttributes(ctx context.Context, classOid int64) ([]ClassAttributesRow, error) {
@@ -41,6 +42,7 @@ func (q *Queries) ClassAttributes(ctx context.Context, classOid int64) ([]ClassA
 			&i.TypeOid,
 			&i.NotNull,
 			&i.Hidden,
+			&i.SourceOid,
 		); err != nil {
 			return nil, err
 		}
@@ -86,8 +88,8 @@ const createAttribute = `-- name: CreateAttribute :exec
 
 INSERT INTO sql_attribute (
     class_oid, name, type_oid, not_null, has_default, num,
-    decl_type, auto_increment, is_primary_key, is_unique, hidden
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    decl_type, auto_increment, is_primary_key, is_unique, hidden, source_oid
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateAttributeParams struct {
@@ -102,6 +104,7 @@ type CreateAttributeParams struct {
 	IsPrimaryKey  int64
 	IsUnique      int64
 	Hidden        int64
+	SourceOid     int64
 }
 
 // ============================= sql_attribute ===========================
@@ -118,6 +121,7 @@ func (q *Queries) CreateAttribute(ctx context.Context, arg CreateAttributeParams
 		arg.IsPrimaryKey,
 		arg.IsUnique,
 		arg.Hidden,
+		arg.SourceOid,
 	)
 	return err
 }
@@ -448,6 +452,49 @@ func (q *Queries) CreateTypeRewrite(ctx context.Context, arg CreateTypeRewritePa
 	return err
 }
 
+const declaredTypes = `-- name: DeclaredTypes :many
+SELECT oid, name, typtype, comment
+FROM sql_type
+WHERE namespace_oid = ? AND family_oid IS NULL AND typtype IN ('e', 'c')
+ORDER BY oid
+`
+
+type DeclaredTypesRow struct {
+	Oid     int64
+	Name    string
+	Typtype string
+	Comment string
+}
+
+// The enums and composite types a schema declared, in the order it did.
+func (q *Queries) DeclaredTypes(ctx context.Context, namespaceOid int64) ([]DeclaredTypesRow, error) {
+	rows, err := q.db.QueryContext(ctx, declaredTypes, namespaceOid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeclaredTypesRow
+	for rows.Next() {
+		var i DeclaredTypesRow
+		if err := rows.Scan(
+			&i.Oid,
+			&i.Name,
+			&i.Typtype,
+			&i.Comment,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteAttribute = `-- name: DeleteAttribute :exec
 DELETE FROM sql_attribute WHERE class_oid = ? AND name = ?
 `
@@ -471,12 +518,81 @@ func (q *Queries) DeleteAttributesByClass(ctx context.Context, classOid int64) e
 	return err
 }
 
+const deleteAttributesOfType = `-- name: DeleteAttributesOfType :exec
+DELETE FROM sql_attribute WHERE type_oid = ?
+`
+
+func (q *Queries) DeleteAttributesOfType(ctx context.Context, typeOid int64) error {
+	_, err := q.db.ExecContext(ctx, deleteAttributesOfType, typeOid)
+	return err
+}
+
 const deleteClass = `-- name: DeleteClass :exec
 DELETE FROM sql_class WHERE oid = ?
 `
 
 func (q *Queries) DeleteClass(ctx context.Context, oid int64) error {
 	_, err := q.db.ExecContext(ctx, deleteClass, oid)
+	return err
+}
+
+const deleteOperatorsOfType = `-- name: DeleteOperatorsOfType :exec
+DELETE FROM sql_operator
+WHERE left_type_oid = ?1
+   OR right_type_oid = ?1
+   OR result_type_oid = ?1
+`
+
+func (q *Queries) DeleteOperatorsOfType(ctx context.Context, typeOid sql.NullInt64) error {
+	_, err := q.db.ExecContext(ctx, deleteOperatorsOfType, typeOid)
+	return err
+}
+
+const deleteOrphanedProcArgs = `-- name: DeleteOrphanedProcArgs :exec
+DELETE FROM sql_proc_arg
+WHERE proc_oid NOT IN (SELECT oid FROM sql_proc)
+`
+
+func (q *Queries) DeleteOrphanedProcArgs(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteOrphanedProcArgs)
+	return err
+}
+
+const deleteProcsOfType = `-- name: DeleteProcsOfType :exec
+DELETE FROM sql_proc
+WHERE return_type_oid = ?1
+   OR oid IN (SELECT a.proc_oid FROM sql_proc_arg a WHERE a.type_oid = ?1)
+`
+
+func (q *Queries) DeleteProcsOfType(ctx context.Context, typeOid int64) error {
+	_, err := q.db.ExecContext(ctx, deleteProcsOfType, typeOid)
+	return err
+}
+
+const deleteType = `-- name: DeleteType :exec
+DELETE FROM sql_type WHERE oid = ?
+`
+
+func (q *Queries) DeleteType(ctx context.Context, oid int64) error {
+	_, err := q.db.ExecContext(ctx, deleteType, oid)
+	return err
+}
+
+const deleteTypeArgs = `-- name: DeleteTypeArgs :exec
+DELETE FROM sql_type_arg WHERE type_oid = ?
+`
+
+func (q *Queries) DeleteTypeArgs(ctx context.Context, typeOid int64) error {
+	_, err := q.db.ExecContext(ctx, deleteTypeArgs, typeOid)
+	return err
+}
+
+const deleteTypeArgsOfType = `-- name: DeleteTypeArgsOfType :exec
+DELETE FROM sql_type_arg WHERE arg_type_oid = ?
+`
+
+func (q *Queries) DeleteTypeArgsOfType(ctx context.Context, argTypeOid sql.NullInt64) error {
+	_, err := q.db.ExecContext(ctx, deleteTypeArgsOfType, argTypeOid)
 	return err
 }
 
@@ -728,6 +844,41 @@ func (q *Queries) ListClassColumns(ctx context.Context, classOid int64) ([]ListC
 	return items, nil
 }
 
+const listClassesInNamespace = `-- name: ListClassesInNamespace :many
+SELECT oid, name, kind FROM sql_class
+WHERE namespace_oid = ?
+ORDER BY oid
+`
+
+type ListClassesInNamespaceRow struct {
+	Oid  int64
+	Name string
+	Kind string
+}
+
+func (q *Queries) ListClassesInNamespace(ctx context.Context, namespaceOid int64) ([]ListClassesInNamespaceRow, error) {
+	rows, err := q.db.QueryContext(ctx, listClassesInNamespace, namespaceOid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListClassesInNamespaceRow
+	for rows.Next() {
+		var i ListClassesInNamespaceRow
+		if err := rows.Scan(&i.Oid, &i.Name, &i.Kind); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNamespaces = `-- name: ListNamespaces :many
 SELECT oid, name FROM sql_namespace ORDER BY oid
 `
@@ -858,7 +1009,8 @@ func (q *Queries) ListTypeRewrites(ctx context.Context, dialectOid int64) ([]Lis
 
 const lookupAttribute = `-- name: LookupAttribute :one
 SELECT ns.name AS schema_name, cls.name AS table_name, a.name AS column_name, a.num,
-       a.decl_type, a.auto_increment, a.is_primary_key, a.is_unique, a.not_null
+       a.decl_type, a.auto_increment, a.is_primary_key, a.is_unique, a.not_null,
+       a.source_oid
 FROM sql_attribute a
 JOIN sql_class cls ON cls.oid = a.class_oid
 JOIN sql_namespace ns ON ns.oid = cls.namespace_oid
@@ -875,6 +1027,7 @@ type LookupAttributeRow struct {
 	IsPrimaryKey  int64
 	IsUnique      int64
 	NotNull       int64
+	SourceOid     int64
 }
 
 func (q *Queries) LookupAttribute(ctx context.Context, oid int64) (LookupAttributeRow, error) {
@@ -890,6 +1043,7 @@ func (q *Queries) LookupAttribute(ctx context.Context, oid int64) (LookupAttribu
 		&i.IsPrimaryKey,
 		&i.IsUnique,
 		&i.NotNull,
+		&i.SourceOid,
 	)
 	return i, err
 }
@@ -953,6 +1107,21 @@ SELECT oid FROM sql_namespace WHERE name = ?
 
 func (q *Queries) NamespaceOID(ctx context.Context, name string) (int64, error) {
 	row := q.db.QueryRowContext(ctx, namespaceOID, name)
+	var oid int64
+	err := row.Scan(&oid)
+	return oid, err
+}
+
+const namespaceOIDFold = `-- name: NamespaceOIDFold :one
+SELECT oid FROM sql_namespace
+WHERE name = ?1 COLLATE NOCASE
+ORDER BY name = ?1 DESC, oid
+LIMIT 1
+`
+
+// The namespace a folded name refers to, preferring the one spelled that way.
+func (q *Queries) NamespaceOIDFold(ctx context.Context, name string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, namespaceOIDFold, name)
 	var oid int64
 	err := row.Scan(&oid)
 	return oid, err
@@ -1160,6 +1329,34 @@ func (q *Queries) SetDialectFlag(ctx context.Context, arg SetDialectFlagParams) 
 	return err
 }
 
+const setTypeComment = `-- name: SetTypeComment :exec
+UPDATE sql_type SET comment = ? WHERE oid = ?
+`
+
+type SetTypeCommentParams struct {
+	Comment string
+	Oid     int64
+}
+
+func (q *Queries) SetTypeComment(ctx context.Context, arg SetTypeCommentParams) error {
+	_, err := q.db.ExecContext(ctx, setTypeComment, arg.Comment, arg.Oid)
+	return err
+}
+
+const setTypeExpr = `-- name: SetTypeExpr :exec
+UPDATE sql_type SET expr = ? WHERE oid = ?
+`
+
+type SetTypeExprParams struct {
+	Expr string
+	Oid  int64
+}
+
+func (q *Queries) SetTypeExpr(ctx context.Context, arg SetTypeExprParams) error {
+	_, err := q.db.ExecContext(ctx, setTypeExpr, arg.Expr, arg.Oid)
+	return err
+}
+
 const tableColumns = `-- name: TableColumns :many
 SELECT a.oid, a.class_oid, a.name, t.name AS type_name, a.type_oid, a.not_null,
        a.decl_type, a.auto_increment, a.is_primary_key, a.is_unique
@@ -1257,6 +1454,38 @@ func (q *Queries) TypeArgs(ctx context.Context, typeOid int64) ([]TypeArgsRow, e
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const typeInstancesUsing = `-- name: TypeInstancesUsing :many
+SELECT DISTINCT t.oid
+FROM sql_type t
+JOIN sql_type_arg a ON a.type_oid = t.oid
+WHERE a.arg_type_oid = ? AND t.family_oid IS NOT NULL
+ORDER BY t.oid
+`
+
+// The instances that take a type as an argument, as an array of it does.
+func (q *Queries) TypeInstancesUsing(ctx context.Context, argTypeOid sql.NullInt64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, typeInstancesUsing, argTypeOid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var oid int64
+		if err := rows.Scan(&oid); err != nil {
+			return nil, err
+		}
+		items = append(items, oid)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -1442,4 +1671,38 @@ func (q *Queries) TypeOIDsInCategory(ctx context.Context, arg TypeOIDsInCategory
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateType = `-- name: UpdateType :exec
+UPDATE sql_type
+SET namespace_oid = ?, name = ?, expr = ?, typtype = ?, category = ?,
+    element_oid = ?, base_oid = ?, not_null = ?
+WHERE oid = ?
+`
+
+type UpdateTypeParams struct {
+	NamespaceOid int64
+	Name         string
+	Expr         string
+	Typtype      string
+	Category     sql.NullString
+	ElementOid   sql.NullInt64
+	BaseOid      sql.NullInt64
+	NotNull      int64
+	Oid          int64
+}
+
+func (q *Queries) UpdateType(ctx context.Context, arg UpdateTypeParams) error {
+	_, err := q.db.ExecContext(ctx, updateType,
+		arg.NamespaceOid,
+		arg.Name,
+		arg.Expr,
+		arg.Typtype,
+		arg.Category,
+		arg.ElementOid,
+		arg.BaseOid,
+		arg.NotNull,
+		arg.Oid,
+	)
+	return err
 }

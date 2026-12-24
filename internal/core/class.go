@@ -63,6 +63,23 @@ func (c *Catalog) RenameClass(classOID int64, name string) error {
 type ClassInfo struct {
 	OID  int64
 	Name string
+	// Kind is 'r' for a table and 'v' for a view, and is only set by
+	// ClassesInNamespace.
+	Kind string
+}
+
+// ClassesInNamespace lists a namespace's relations of every kind, tables and
+// views alike.
+func (c *Catalog) ClassesInNamespace(namespaceOID int64) ([]ClassInfo, error) {
+	rows, err := c.q.ListClassesInNamespace(context.Background(), namespaceOID)
+	if err != nil {
+		return nil, fmt.Errorf("list classes in namespace %d: %w", namespaceOID, err)
+	}
+	out := make([]ClassInfo, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, ClassInfo{OID: r.Oid, Name: r.Name, Kind: r.Kind})
+	}
+	return out, nil
 }
 
 func (c *Catalog) TablesInNamespace(namespaceOID int64) ([]ClassInfo, error) {

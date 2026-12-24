@@ -32,6 +32,7 @@ type Compiler struct {
 	selector selector
 
 	coreCatalog *core.Catalog
+	inlineEnums inlineEnums
 
 	// coreAnalysis routes every engine through the core catalog and analyzer,
 	// and coreDialect seeds the catalog it does so with. The catalog itself is

@@ -117,6 +117,14 @@ func targetName(rt *ast.ResTarget, fields []string) string {
 			return name
 		}
 	}
+	// A composite value's field names the column it is selected as.
+	if ind, ok := rt.Val.(*ast.A_Indirection); ok {
+		if items := listItems(ind.Indirection); len(items) > 0 {
+			if field, ok := items[len(items)-1].(*ast.String); ok {
+				return field.Str
+			}
+		}
+	}
 	return "?column?"
 }
 
