@@ -7,7 +7,7 @@ package querytest
 import (
 	"database/sql"
 
-	"example.com/money"
+	"github.com/sqlc-dev/sqlc-testdata/pkg"
 )
 
 type Discount struct {
@@ -18,7 +18,7 @@ type Discount struct {
 type Product struct {
 	ID    int64
 	Name  string
-	Price money.Cents
+	Price pkg.CustomType
 }
 
 type UserReferral struct {

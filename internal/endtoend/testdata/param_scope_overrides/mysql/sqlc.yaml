@@ -9,4 +9,4 @@ sql:
         out: "go"
         overrides:
           - column: "products.price"
-            go_type: "example.com/money.Cents"
+            go_type: "github.com/sqlc-dev/sqlc-testdata/pkg.CustomType"

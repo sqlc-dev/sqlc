@@ -8,7 +8,7 @@ package querytest
 import (
 	"context"
 
-	"example.com/money"
+	"github.com/sqlc-dev/sqlc-testdata/pkg"
 )
 
 const filterCTE = `-- name: FilterCTE :many
@@ -16,7 +16,7 @@ WITH p AS (SELECT id, price AS cost FROM products)
 SELECT p.id FROM p WHERE p.cost > ?
 `
 
-func (q *Queries) FilterCTE(ctx context.Context, cost money.Cents) ([]int64, error) {
+func (q *Queries) FilterCTE(ctx context.Context, cost pkg.CustomType) ([]int64, error) {
 	rows, err := q.db.QueryContext(ctx, filterCTE, cost)
 	if err != nil {
 		return nil, err
@@ -44,7 +44,7 @@ WITH p AS (SELECT id, price FROM products)
 SELECT p.id FROM p WHERE price > ?
 `
 
-func (q *Queries) FilterCTEUnqualified(ctx context.Context, price money.Cents) ([]int64, error) {
+func (q *Queries) FilterCTEUnqualified(ctx context.Context, price pkg.CustomType) ([]int64, error) {
 	rows, err := q.db.QueryContext(ctx, filterCTEUnqualified, price)
 	if err != nil {
 		return nil, err
@@ -72,8 +72,8 @@ SELECT n.id FROM (SELECT id, price AS cost FROM products) AS n WHERE n.cost BETW
 `
 
 type FilterDerivedTableParams struct {
-	FromCost money.Cents
-	ToCost   money.Cents
+	FromCost pkg.CustomType
+	ToCost   pkg.CustomType
 }
 
 func (q *Queries) FilterDerivedTable(ctx context.Context, arg FilterDerivedTableParams) ([]int64, error) {
