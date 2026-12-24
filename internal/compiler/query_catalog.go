@@ -179,6 +179,7 @@ func ConvertColumn(rel *ast.TableName, c *catalog.Column) *Column {
 		ArrayDims: c.ArrayDims,
 		Type:      &c.Type,
 		Length:    c.Length,
+		source:    &columnSource{table: rel, name: c.Name},
 	}
 }
 

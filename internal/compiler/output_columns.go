@@ -375,6 +375,7 @@ func (c *Compiler) outputTargetColumns(qc *QueryCatalog, targets *ast.List, tabl
 							IsArray:      c.IsArray,
 							ArrayDims:    c.ArrayDims,
 							Length:       c.Length,
+							source:       c.source,
 						})
 					}
 				}
@@ -798,6 +799,7 @@ func outputColumnRefs(res *ast.ResTarget, tables []*Table, node *ast.ColumnRef) 
 					Length:       c.Length,
 					EmbedTable:   c.EmbedTable,
 					OriginalName: c.Name,
+					source:       c.source,
 				})
 			}
 		}
