@@ -18,7 +18,7 @@ func todo(n chast.Node) *ast.TODO {
 }
 
 func identifier(id string) string {
-	return strings.ToLower(id)
+	return id
 }
 
 func NewIdentifier(t string) *ast.String {
@@ -27,14 +27,14 @@ func NewIdentifier(t string) *ast.String {
 
 func parseTableName(n *chast.TableIdentifier) *ast.TableName {
 	return &ast.TableName{
-		Schema: identifier(n.Database),
-		Name:   identifier(n.Table),
+		Schema: n.Database,
+		Name:   n.Table,
 	}
 }
 
 func parseTableIdentifierToRangeVar(n *chast.TableIdentifier) *ast.RangeVar {
-	schemaname := identifier(n.Database)
-	relname := identifier(n.Table)
+	schemaname := n.Database
+	relname := n.Table
 	return &ast.RangeVar{
 		Schemaname: &schemaname,
 		Relname:    &relname,
