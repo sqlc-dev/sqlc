@@ -51,7 +51,7 @@ type LimitSQLCArgRow struct {
 	ID        int32
 }
 
-func (q *Queries) LimitSQLCArg(ctx context.Context, limit int32) ([]LimitSQLCArgRow, error) {
+func (q *Queries) LimitSQLCArg(ctx context.Context, limit int64) ([]LimitSQLCArgRow, error) {
 	rows, err := q.db.Query(ctx, limitSQLCArg, limit)
 	if err != nil {
 		return nil, err
@@ -117,7 +117,7 @@ LIMIT $2
 
 type ListUserParenExprParams struct {
 	ID    int32
-	Limit int32
+	Limit int64
 }
 
 func (q *Queries) ListUserParenExpr(ctx context.Context, arg ListUserParenExprParams) ([]User, error) {
@@ -219,7 +219,7 @@ type ListUsersWithLimitRow struct {
 	LastName  pgtype.Text
 }
 
-func (q *Queries) ListUsersWithLimit(ctx context.Context, limit int32) ([]ListUsersWithLimitRow, error) {
+func (q *Queries) ListUsersWithLimit(ctx context.Context, limit int64) ([]ListUsersWithLimitRow, error) {
 	rows, err := q.db.Query(ctx, listUsersWithLimit, limit)
 	if err != nil {
 		return nil, err

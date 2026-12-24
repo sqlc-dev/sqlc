@@ -16,7 +16,7 @@ SELECT count(1) FROM bar WHERE id = $2 AND name <> $1 LIMIT $3
 type CountOneParams struct {
 	Name  string
 	ID    int32
-	Limit int32
+	Limit int64
 }
 
 func (q *Queries) CountOne(ctx context.Context, arg CountOneParams) (int64, error) {
