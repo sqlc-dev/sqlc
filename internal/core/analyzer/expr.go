@@ -1115,7 +1115,7 @@ func (a *analyzer) pickOverload(overloads []core.ProcOverload, argTypes []int64)
 				score += 3
 			case oid != 0 && slices.Contains(chains[j], ov.ArgTypes[j]):
 				score += 2
-			case a.isPolymorphicOID(ov.ArgTypes[j]):
+			case a.isPolymorphicOID(ov.ArgTypes[j]) && a.fitsPolymorphic(ov.ArgTypes[j], oid):
 				score += 1
 			}
 		}
@@ -1127,6 +1127,31 @@ func (a *analyzer) pickOverload(overloads []core.ProcOverload, argTypes []int64)
 		return overloads[best]
 	}
 	return overloads[0]
+}
+
+// fitsPolymorphic reports whether an argument of type arg can stand for the
+// polymorphic parameter param: anyarray takes only an array and anynonarray
+// only a non-array, so array_agg(text) is array_agg(anynonarray), not
+// array_agg(anyarray). An argument of unknown type fits any parameter.
+func (a *analyzer) fitsPolymorphic(param, arg int64) bool {
+	if arg == 0 {
+		return true
+	}
+	name, err := a.cat.TypeName(param)
+	if err != nil {
+		return true
+	}
+	isArray := func() bool {
+		e, err := a.cat.TypeExprOf(arg)
+		return err == nil && e.Element() != nil
+	}
+	switch name {
+	case "anyarray", "anycompatiblearray":
+		return isArray()
+	case "anynonarray", "anycompatiblenonarray":
+		return !isArray()
+	}
+	return true
 }
 
 func funcCallName(f *ast.FuncCall) string {
