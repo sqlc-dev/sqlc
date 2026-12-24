@@ -13,9 +13,9 @@ const selectValues = `-- name: SelectValues :one
 SELECT (VALUES (1)) AS one
 `
 
-func (q *Queries) SelectValues(ctx context.Context) (any, error) {
+func (q *Queries) SelectValues(ctx context.Context) (int64, error) {
 	row := q.db.QueryRowContext(ctx, selectValues)
-	var one any
+	var one int64
 	err := row.Scan(&one)
 	return one, err
 }
