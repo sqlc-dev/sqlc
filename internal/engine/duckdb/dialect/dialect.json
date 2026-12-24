@@ -8,6 +8,7 @@
     "bool": "boolean"
   },
   "bool": "boolean",
+  "outer_join_fills_nulls": true,
   "comparison": ["=", "==", "<>", "!=", "<", "<=", ">", ">=", "IS DISTINCT FROM", "IS NOT DISTINCT FROM"],
   "comparison_categories": "BNSDU",
   "arithmetic": ["+", "-", "*", "/", "//", "%", "**", "^"],
