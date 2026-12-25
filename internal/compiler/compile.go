@@ -144,7 +144,11 @@ func (c *Compiler) parseCatalogCore(files []schemaFile, merr *multierr.Error) er
 	c.coreCatalog = cat
 
 	// Codegen consumes the catalog through the Result, in the legacy shape.
-	legacy, err := coreResultCatalog(cat)
+	c.inlineEnums, err = findInlineEnums(cat, c.conf.Engine)
+	if err != nil {
+		return fmt.Errorf("%s: dump catalog: %w", c.conf.Engine, err)
+	}
+	legacy, err := coreResultCatalog(cat, c.conf.Engine, c.inlineEnums)
 	if err != nil {
 		return fmt.Errorf("%s: dump catalog: %w", c.conf.Engine, err)
 	}

@@ -22,6 +22,8 @@ type AttributeSpec struct {
 	// the relation's model, like the column an sqlite fts5 table names
 	// after itself.
 	Hidden bool
+	// SourceOID is the table column a view's column selects, if it is one.
+	SourceOID int64
 }
 
 func (c *Catalog) CreateAttributeSpec(s AttributeSpec) error {
@@ -37,6 +39,7 @@ func (c *Catalog) CreateAttributeSpec(s AttributeSpec) error {
 		IsPrimaryKey:  boolToInt64(s.IsPrimaryKey),
 		IsUnique:      boolToInt64(s.IsUnique),
 		Hidden:        boolToInt64(s.Hidden),
+		SourceOid:     s.SourceOID,
 	})
 	if err != nil {
 		return fmt.Errorf("create attribute %q on class %d: %w", s.Name, s.ClassOID, err)
@@ -105,6 +108,19 @@ func (c *Catalog) SetAttributeNotNull(classOID int64, name string, notNull bool)
 		return fmt.Errorf("set null of attribute %q on class %d: %w", name, classOID, err)
 	}
 	return nil
+}
+
+// SourceAttribute is the table column an attribute's values come from: the
+// one a view's column selects, or else the attribute itself.
+func (c *Catalog) SourceAttribute(attOID int64) int64 {
+	if attOID == 0 {
+		return 0
+	}
+	r, err := c.q.LookupAttribute(context.Background(), attOID)
+	if err != nil || r.SourceOid == 0 {
+		return attOID
+	}
+	return r.SourceOid
 }
 
 // NextAttributeNum is the ordinal a column added to the relation takes.
@@ -213,6 +229,8 @@ type ClassColumn struct {
 	Type    *TypeExpr
 	NotNull bool
 	Hidden  bool
+	// SourceOID is the table column a view's column selects, or 0.
+	SourceOID int64
 }
 
 // ClassColumns returns a relation's columns in ordinal order.
@@ -224,11 +242,12 @@ func (c *Catalog) ClassColumns(classOID int64) ([]ClassColumn, error) {
 	out := make([]ClassColumn, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, ClassColumn{
-			AttOID:  r.Oid,
-			Name:    r.Name,
-			TypeOID: r.TypeOid,
-			NotNull: r.NotNull != 0,
-			Hidden:  r.Hidden != 0,
+			AttOID:    r.Oid,
+			Name:      r.Name,
+			TypeOID:   r.TypeOid,
+			NotNull:   r.NotNull != 0,
+			Hidden:    r.Hidden != 0,
+			SourceOID: r.SourceOid,
 		})
 	}
 	return out, nil

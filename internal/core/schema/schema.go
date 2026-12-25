@@ -28,6 +28,18 @@ func Apply(cat *core.Catalog, n ast.Node) error {
 		return applyDropTable(cat, v)
 	case *ast.CreateEnumStmt:
 		return applyCreateEnum(cat, v)
+	case *ast.AlterTypeAddValueStmt:
+		return applyAddEnumValue(cat, v)
+	case *ast.AlterTypeRenameValueStmt:
+		return applyRenameEnumValue(cat, v)
+	case *ast.AlterTypeSetSchemaStmt:
+		return applyMoveType(cat, v)
+	case *ast.RenameTypeStmt:
+		return applyRenameType(cat, v)
+	case *ast.DropTypeStmt:
+		return applyDropType(cat, v)
+	case *ast.CommentOnTypeStmt:
+		return applyCommentOnType(cat, v)
 	case *ast.CreateDomainStmt:
 		return applyCreateDomain(cat, v)
 	case *ast.CompositeTypeStmt:
@@ -115,6 +127,8 @@ func applyView(cat *core.Catalog, rel *ast.RangeVar, aliases *ast.List, query as
 			Num:      i + 1,
 			NotNull:  col.NotNull,
 			DeclType: col.DataType,
+			// A view over a view leads to the table column in the end.
+			SourceOID: cat.SourceAttribute(col.SourceAttributeOID),
 		}); err != nil {
 			return fmt.Errorf("view %s.%s: %w", name, colName, err)
 		}
@@ -473,16 +487,17 @@ func applyCreateRange(cat *core.Catalog, stmt *ast.CreateRangeStmt) error {
 }
 
 // declaredTypeName is the name a CREATE TYPE gives, qualified by its schema
-// when it names one.
+// when it names one. It keeps its case: an engine that folds identifiers has
+// done so already, and what is left is a name the schema quoted.
 func declaredTypeName(tn *ast.TypeName) string {
-	t := core.TypeExprOfTypeName(tn)
-	if t == nil {
-		return ""
+	name := tn.Name
+	if name == "" {
+		name = strings.Join(listStrings(tn.Names), ".")
 	}
-	if tn.Schema != "" && !strings.Contains(t.Name, ".") {
-		return strings.ToLower(tn.Schema) + "." + t.Name
+	if name != "" && tn.Schema != "" {
+		return tn.Schema + "." + name
 	}
-	return t.Name
+	return name
 }
 
 func applyCreateFunction(cat *core.Catalog, stmt *ast.CreateFunctionStmt) error {

@@ -21,6 +21,7 @@ type SqlAttribute struct {
 	IsPrimaryKey  int64
 	IsUnique      int64
 	Hidden        int64
+	SourceOid     int64
 }
 
 type SqlCast struct {
@@ -112,6 +113,7 @@ type SqlType struct {
 	BaseOid      sql.NullInt64
 	CanonicalOid sql.NullInt64
 	NotNull      int64
+	Comment      string
 }
 
 type SqlTypeAffinity struct {
