@@ -77,6 +77,10 @@ const FlagPropagateNullable = "functions.propagate_nullable"
 // e.id.
 const FlagQualifyDuplicateColumns = "columns.qualify_duplicates"
 
+// FlagDropTypeCascade holds what DROP TYPE ... CASCADE drops along with the
+// type: "table" for the tables that use it, instead of only their columns.
+const FlagDropTypeCascade = "types.drop_cascade"
+
 // FlagIdentifierQuote holds the character that quotes an identifier, when it
 // is not a double quote.
 const FlagIdentifierQuote = "identifiers.quote"

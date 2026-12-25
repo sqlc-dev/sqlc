@@ -156,6 +156,13 @@ DELETE FROM sql_type_arg WHERE type_oid = ?;
 -- name: DeleteTypeArgsOfType :exec
 DELETE FROM sql_type_arg WHERE arg_type_oid = ?;
 
+-- name: TablesUsingType :many
+SELECT DISTINCT c.oid
+FROM sql_class c
+JOIN sql_attribute a ON a.class_oid = c.oid
+WHERE a.type_oid = ? AND c.kind = 'r'
+ORDER BY c.oid;
+
 -- name: DeleteAttributesOfType :exec
 DELETE FROM sql_attribute WHERE type_oid = ?;
 

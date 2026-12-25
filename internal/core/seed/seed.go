@@ -120,6 +120,11 @@ type Settings struct {
 	// Unset, an identifier keeps the case it is written in.
 	UnquotedIdentifierCase string `json:"unquoted_identifier_case,omitempty"`
 
+	// DropTypeCascade is what DROP TYPE ... CASCADE drops along with the type,
+	// which is "table" for DuckDB: every table with a column of it. Unset, only
+	// those columns go.
+	DropTypeCascade string `json:"drop_type_cascade,omitempty"`
+
 	// Rewrites are what the dialect does to a type before storing it, in
 	// order: the first whose pattern matches applies. A pattern's $1, $2
 	// bind whatever stands there, the template is what the match becomes,
@@ -664,6 +669,15 @@ func (b *builder) consts() error {
 		}
 	default:
 		return fmt.Errorf("seed %s: unquoted_identifier_case is %q, want lower", b.settings.Dialect, folded)
+	}
+	switch cascade := b.settings.DropTypeCascade; cascade {
+	case "":
+	case "table":
+		if err := b.cat.SetDialectFlag(b.dialectOID, core.FlagDropTypeCascade, cascade); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("seed %s: drop_type_cascade is %q, want table", b.settings.Dialect, cascade)
 	}
 	if b.settings.DefaultSchema != "" {
 		if err := b.cat.SetDialectFlag(b.dialectOID, core.FlagDefaultSchema, strings.ToLower(b.settings.DefaultSchema)); err != nil {

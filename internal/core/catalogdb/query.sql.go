@@ -1480,6 +1480,37 @@ func (q *Queries) TableColumns(ctx context.Context, name string) ([]TableColumns
 	return items, nil
 }
 
+const tablesUsingType = `-- name: TablesUsingType :many
+SELECT DISTINCT c.oid
+FROM sql_class c
+JOIN sql_attribute a ON a.class_oid = c.oid
+WHERE a.type_oid = ? AND c.kind = 'r'
+ORDER BY c.oid
+`
+
+func (q *Queries) TablesUsingType(ctx context.Context, typeOid int64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, tablesUsingType, typeOid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var oid int64
+		if err := rows.Scan(&oid); err != nil {
+			return nil, err
+		}
+		items = append(items, oid)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const typeArgs = `-- name: TypeArgs :many
 SELECT ord, label, arg_type_oid, nullable, int_value, bool_value, string_value, ident
 FROM sql_type_arg

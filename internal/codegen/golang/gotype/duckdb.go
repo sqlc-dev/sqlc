@@ -3,6 +3,7 @@ package gotype
 import (
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
+	"github.com/sqlc-dev/sqlc/internal/codegen/sdk"
 	"github.com/sqlc-dev/sqlc/internal/plugin"
 )
 
@@ -17,17 +18,26 @@ import (
 // map to those; a UUID comes back as its bytes, which uuid.UUID scans. The
 // driver binds neither a Decimal nor a pointer to a map, so a DECIMAL
 // parameter is passed as its text, which DuckDB casts, and a STRUCT
-// parameter as a map. An ENUM is reported by the name it was created with,
-// which the catalog does not yet carry, so it maps to any until it does.
-// JSON comes back decoded, as whatever value the document holds, which
-// only any holds, and is bound from its text, so a JSON parameter is a
-// string.
+// parameter as a map. An ENUM comes back as a string, which the type
+// generated for it scans and binds. The driver can't bind a list of enums,
+// so that parameter is passed as its text too, such as "[sad, ok]". JSON
+// comes back decoded, as whatever value the document holds, which only any
+// holds, and is bound from its text, so a JSON parameter is a string.
 func duckdbType(req *plugin.GenerateRequest, options *opts.Options, col *plugin.Column, param bool) goast.Expr {
 	t, nullable := columnType(col)
+	place := duckdbScan
 	if param {
-		return duckdbGoType(options, t, nullable, duckdbParam)
+		place = duckdbParam
 	}
-	return duckdbGoType(options, t, nullable, duckdbScan)
+	// An ENUM(...) without a name of its own goes by the one the column was
+	// given for it.
+	enum := func(name string) string {
+		if name == "enum" {
+			name = sdk.DataType(col.Type)
+		}
+		return enumStructName(req, options, name)
+	}
+	return duckdbGoType(options, enum, t, nullable, place)
 }
 
 // duckdbPlace is where a value of the type goes: scanned from a row,
@@ -41,7 +51,7 @@ const (
 	duckdbNested
 )
 
-func duckdbGoType(options *opts.Options, t *plugin.TypeExpr, nullable bool, place duckdbPlace) goast.Expr {
+func duckdbGoType(options *opts.Options, enum func(name string) string, t *plugin.TypeExpr, nullable bool, place duckdbPlace) goast.Expr {
 	null := func(typ, nullTyp string) goast.Expr {
 		if place == duckdbNested {
 			nullTyp = ""
@@ -60,7 +70,10 @@ func duckdbGoType(options *opts.Options, t *plugin.TypeExpr, nullable bool, plac
 		elem := typeExprArg(t, 0)
 		typ := goast.Type("[]any")
 		if elem != nil {
-			typ = goast.SliceOf(duckdbGoType(options, elem, elem.Nullable, duckdbNested))
+			if place == duckdbParam && isDuckDBEnum(enum, elem) {
+				return null("string", "sql.NullString")
+			}
+			typ = goast.SliceOf(duckdbGoType(options, enum, elem, elem.Nullable, duckdbNested))
 		}
 		if place == duckdbScan {
 			return &goast.IndexExpr{X: goast.Name("duckdb.Composite"), Indices: []goast.Expr{typ}}
@@ -151,6 +164,21 @@ func duckdbGoType(options *opts.Options, t *plugin.TypeExpr, nullable bool, plac
 		return driver("uuid.UUID", "uuid.NullUUID")
 
 	default:
+		if name := enum(t.GetName()); name != "" {
+			return null(name, "Null"+name)
+		}
+		if typeExprName(t) == "enum" {
+			return null("string", "sql.NullString")
+		}
 		return goast.Name("any")
 	}
+}
+
+// isDuckDBEnum reports whether a list's element is an enum, however deep the
+// list is nested.
+func isDuckDBEnum(enum func(name string) string, t *plugin.TypeExpr) bool {
+	for t != nil && (typeExprName(t) == "list" || typeExprName(t) == "array") {
+		t = typeExprArg(t, 0)
+	}
+	return typeExprName(t) == "enum" || enum(t.GetName()) != ""
 }

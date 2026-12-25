@@ -84,22 +84,22 @@ type CastsParams struct {
 	Column1 string
 	Column2 []int32
 	Column3 map[string]any
-	Column4 any
+	Column4 Mood
 	Column5 string
 	Column6 duckdb.Map
 	Column7 []int32
-	Column8 any
+	Column8 Mood
 }
 
 type CastsRow struct {
 	A duckdb.Decimal
 	B duckdb.Composite[[]int32]
 	C map[string]any
-	D any
+	D Mood
 	E string
 	F duckdb.Map
 	G duckdb.Composite[[]int32]
-	H any
+	H Mood
 }
 
 func (q *Queries) Casts(ctx context.Context, arg CastsParams) (CastsRow, error) {
@@ -136,7 +136,7 @@ type ParamsParams struct {
 	Ints   []int32
 	Point  any
 	Price  sql.NullString
-	M      any
+	M      NullMood
 	Either any
 	Grid   [][]int32
 }
