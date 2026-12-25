@@ -88,6 +88,7 @@ type SqlProc struct {
 	ReturnTemplate string
 	Strict         int64
 	VariadicKind   string
+	OutputFor      string
 }
 
 type SqlProcArg struct {

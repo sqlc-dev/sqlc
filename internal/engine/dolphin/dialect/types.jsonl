@@ -22,8 +22,8 @@
 {"name": "text", "category": "S"}
 {"name": "mediumtext", "category": "S"}
 {"name": "longtext", "category": "S"}
-{"name": "enum", "category": "S"}
-{"name": "set", "category": "S"}
+{"name": "enum", "category": "S", "enum": true}
+{"name": "set", "category": "S", "enum": true}
 {"name": "binary", "category": "U"}
 {"name": "varbinary", "category": "U"}
 {"name": "tinyblob", "category": "U"}

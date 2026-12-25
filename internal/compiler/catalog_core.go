@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sqlc-dev/sqlc/internal/config"
 	"github.com/sqlc-dev/sqlc/internal/core"
 	"github.com/sqlc-dev/sqlc/internal/sql/ast"
 	"github.com/sqlc-dev/sqlc/internal/sql/catalog"
@@ -16,33 +15,37 @@ import (
 // set was analyzed. Tables and the enums and composite types the schema
 // declared make the trip: codegen builds models of them, and reads none of
 // the functions or operators the core catalog also holds.
-func coreResultCatalog(c *core.Catalog, engine config.Engine, enums inlineEnums) (*catalog.Catalog, error) {
+func coreResultCatalog(c *core.Catalog, enums columnEnums) (*catalog.Catalog, error) {
 	cat := catalog.New("public")
 	namespaces, err := c.Namespaces()
 	if err != nil {
 		return nil, err
 	}
-	inline, err := enums.types()
+	unqualified, err := enums.types()
 	if err != nil {
 		return nil, err
 	}
 	for _, ns := range namespaces {
 		schema := &catalog.Schema{Name: ns.Name}
-		if ns.Name == cat.DefaultSchema {
-			schema.Types = inline
+		types, err := c.DeclaredTypes(ns.OID)
+		if err != nil {
+			return nil, err
 		}
-		if generatesDeclaredTypes(engine) {
-			types, err := c.DeclaredTypes(ns.OID)
-			if err != nil {
-				return nil, err
+		var declared []catalog.Type
+		for _, t := range types {
+			if t.IsEnum {
+				declared = append(declared, &catalog.Enum{Name: t.Name, Vals: t.Labels, Comment: t.Comment})
+			} else {
+				declared = append(declared, &catalog.CompositeType{Name: t.Name, Comment: t.Comment})
 			}
-			for _, t := range types {
-				if t.IsEnum {
-					schema.Types = append(schema.Types, &catalog.Enum{Name: t.Name, Vals: t.Labels, Comment: t.Comment})
-				} else {
-					schema.Types = append(schema.Types, &catalog.CompositeType{Name: t.Name, Comment: t.Comment})
-				}
-			}
+		}
+		// A type in the dialect's own default schema, DuckDB's main, is
+		// known by its bare name, so codegen is to find it in the
+		// catalog's default schema.
+		if slices.Contains(c.DefaultNamespaces(), ns.Name) {
+			unqualified = append(unqualified, declared...)
+		} else {
+			schema.Types = append(schema.Types, declared...)
 		}
 		tables, err := c.TablesInNamespace(ns.OID)
 		if err != nil {
@@ -88,14 +91,13 @@ func coreResultCatalog(c *core.Catalog, engine config.Engine, enums inlineEnums)
 		}
 		cat.Schemas = append(cat.Schemas, schema)
 	}
+	for _, schema := range cat.Schemas {
+		if schema.Name == cat.DefaultSchema {
+			schema.Types = append(schema.Types, unqualified...)
+			break
+		}
+	}
 	return cat, nil
-}
-
-// generatesDeclaredTypes reports whether codegen has a use for the types an
-// engine's schema declares. DuckDB declares enums too, but its columns are
-// not mapped to them, so a model of one would go unused.
-func generatesDeclaredTypes(engine config.Engine) bool {
-	return engine == config.EnginePostgreSQL
 }
 
 // typeName splits the name of a type that is not in a default schema, which
@@ -107,35 +109,38 @@ func typeName(name string) ast.TypeName {
 	return ast.TypeName{Name: name}
 }
 
-// inlineEnum is the enum codegen makes of a MySQL column declared ENUM or
-// SET. MySQL gives such a type no name, so it is named after the column.
-type inlineEnum struct {
+// columnEnum is the enum codegen makes of a column that lists the values it
+// takes in its own type, as MySQL's ENUM('a', 'b') does, or of a list of such
+// a type. The type has no name, so the enum is named after the column.
+type columnEnum struct {
 	name   string
 	labels []string
 }
 
-// inlineEnums holds the inline enums of a schema by the column that has them:
+// columnEnums holds the column enums of a schema by the column that has them:
 // the table column that declares one, and any view column that selects it.
-type inlineEnums struct {
-	byColumn map[columnKey]inlineEnum
+type columnEnums struct {
+	// families names the dialect's types that list their values.
+	families []string
+	byColumn map[columnKey]columnEnum
 	// order lists the enums as their tables and columns come.
-	order []inlineEnum
+	order []columnEnum
 }
 
 type columnKey struct {
 	schema, table, column string
 }
 
-func (e inlineEnums) of(schema, table, column string) (inlineEnum, bool) {
+func (e columnEnums) of(schema, table, column string) (columnEnum, bool) {
 	enum, ok := e.byColumn[columnKey{schema, table, column}]
 	return enum, ok
 }
 
-// apply points a query's column or parameter at the inline enum of the column
+// apply points a query's column or parameter at the column enum of the column
 // it comes from. One that comes from an expression over the column is left
-// with MySQL's own type, which codegen reads as a string.
-func (e inlineEnums) apply(col *Column, source *core.ColumnSource) {
-	if source == nil || !isInlineEnum(col.TypeExpr) {
+// with the engine's own type, which codegen reads as a string.
+func (e columnEnums) apply(col *Column, source *core.ColumnSource) {
+	if source == nil || !e.declares(col.TypeExpr.Innermost()) {
 		return
 	}
 	if enum, ok := e.of(source.Schema, source.Table, source.Column); ok {
@@ -146,7 +151,7 @@ func (e inlineEnums) apply(col *Column, source *core.ColumnSource) {
 // types lists the enums for the catalog. Two columns can come to one name, as
 // a column c of a_b and a column b_c of a do, which is only a problem when
 // their values differ.
-func (e inlineEnums) types() ([]catalog.Type, error) {
+func (e columnEnums) types() ([]catalog.Type, error) {
 	var out []catalog.Type
 	seen := map[string][]string{}
 	for _, enum := range e.order {
@@ -162,22 +167,24 @@ func (e inlineEnums) types() ([]catalog.Type, error) {
 	return out, nil
 }
 
-func isInlineEnum(t *core.TypeExpr) bool {
-	return t != nil && (t.Name == "enum" || t.Name == "set") && len(t.Args) > 0
+// declares reports whether a type lists the values of an enum.
+func (e columnEnums) declares(t *core.TypeExpr) bool {
+	return t != nil && slices.Contains(e.families, strings.ToLower(t.Name)) && len(t.Args) > 0
 }
 
-// findInlineEnums collects the inline enums of a MySQL schema. No other engine
+// findColumnEnums collects the column enums of a schema, in a dialect that
 // has them.
-func findInlineEnums(c *core.Catalog, engine config.Engine) (inlineEnums, error) {
-	enums := inlineEnums{byColumn: map[columnKey]inlineEnum{}}
-	if engine != config.EngineMySQL {
-		return enums, nil
+func findColumnEnums(c *core.Catalog) (columnEnums, error) {
+	enums := columnEnums{byColumn: map[columnKey]columnEnum{}}
+	var err error
+	if enums.families, err = c.EnumFamilies(); err != nil || len(enums.families) == 0 {
+		return enums, err
 	}
 	namespaces, err := c.Namespaces()
 	if err != nil {
 		return enums, err
 	}
-	byAttribute := map[int64]inlineEnum{}
+	byAttribute := map[int64]columnEnum{}
 	selected := map[columnKey]int64{}
 	for _, ns := range namespaces {
 		classes, err := c.ClassesInNamespace(ns.OID)
@@ -194,7 +201,7 @@ func findInlineEnums(c *core.Catalog, engine config.Engine) (inlineEnums, error)
 				if err != nil {
 					return enums, err
 				}
-				if !isInlineEnum(t) {
+				if t = t.Innermost(); !enums.declares(t) {
 					continue
 				}
 				key := columnKey{ns.Name, class.Name, col.Name}
@@ -206,7 +213,7 @@ func findInlineEnums(c *core.Catalog, engine config.Engine) (inlineEnums, error)
 					}
 					continue
 				}
-				enum := inlineEnum{name: class.Name + "_" + col.Name}
+				enum := columnEnum{name: class.Name + "_" + col.Name}
 				for _, arg := range t.Args {
 					if arg.String != nil {
 						enum.labels = append(enum.labels, *arg.String)

@@ -32,7 +32,7 @@ type Compiler struct {
 	selector selector
 
 	coreCatalog *core.Catalog
-	inlineEnums inlineEnums
+	columnEnums columnEnums
 
 	// coreAnalysis routes every engine through the core catalog and analyzer,
 	// and coreDialect seeds the catalog it does so with. The catalog itself is
@@ -132,31 +132,24 @@ func (c *Compiler) initCore() error {
 	switch c.conf.Engine {
 	case config.EngineSQLite:
 		c.newParser = func() Parser { return sqlite.NewParser() }
-		c.selector = newSQLiteSelector()
 		dialect = sqlite.Dialect()
 	case config.EngineMySQL:
 		c.newParser = func() Parser { return dolphin.NewParser() }
-		c.selector = newDefaultSelector()
 		dialect = dolphin.Dialect()
 	case config.EnginePostgreSQL:
 		c.newParser = func() Parser { return postgresql.NewParser() }
-		c.selector = newDefaultSelector()
 		dialect = postgresql.Dialect()
 	case config.EngineClickHouse:
 		c.newParser = func() Parser { return clickhouse.NewParser() }
-		c.selector = newDefaultSelector()
 		dialect = clickhouse.Dialect()
 	case config.EngineGoogleSQL:
 		c.newParser = func() Parser { return googlesql.NewParser() }
-		c.selector = newDefaultSelector()
 		dialect = googlesql.Dialect()
 	case config.EngineMSSQL:
 		c.newParser = func() Parser { return mssql.NewParser() }
-		c.selector = newDefaultSelector()
 		dialect = mssql.Dialect()
 	case config.EngineDuckDB:
 		c.newParser = func() Parser { return duckdb.NewParser() }
-		c.selector = newDefaultSelector()
 		dialect = duckdb.Dialect()
 	default:
 		return fmt.Errorf("unknown engine: %s", c.conf.Engine)

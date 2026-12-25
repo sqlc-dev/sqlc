@@ -92,7 +92,7 @@
 {"name":"ifnull","args":[{"type":"any"},{"type":"any"}],"returns":"any"}
 {"name":"iif","args":[{"type":"any"},{"type":"any"},{"type":"any","mode":"v"}],"returns":"any"}
 {"name":"instr","args":[{"type":"any"},{"type":"any"}],"returns":"integer"}
-{"name":"json","args":[{"type":"any"}],"returns":"text"}
+{"name":"json","args":[{"type":"any"}],"returns":"text","output_for":"jsonb"}
 {"name":"json_array","args":[{"type":"any","mode":"v"}],"returns":"text"}
 {"name":"json_array_insert","args":[{"type":"any","mode":"v"}],"returns":"text"}
 {"name":"json_array_length","args":[{"type":"any"}],"returns":"integer","nullable":true}

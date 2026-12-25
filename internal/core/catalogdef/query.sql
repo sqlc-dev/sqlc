@@ -125,6 +125,11 @@ FROM sql_type
 WHERE namespace_oid = ? AND family_oid IS NULL AND typtype IN ('e', 'c')
 ORDER BY oid;
 
+-- name: EnumFamilies :many
+SELECT name FROM sql_type
+WHERE family_oid IS NULL AND typtype = 'f'
+ORDER BY oid;
+
 -- name: UpdateType :exec
 UPDATE sql_type
 SET namespace_oid = ?, name = ?, expr = ?, typtype = ?, category = ?,
@@ -301,8 +306,14 @@ INSERT INTO sql_constraint (class_oid, name, kind, columns) VALUES (?, ?, ?, ?);
 -- name: CreateProc :execlastid
 INSERT INTO sql_proc
     (namespace_oid, dialect_oid, name, kind,
-     return_type_oid, return_set, return_nullable, return_template, strict, variadic_kind)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+     return_type_oid, return_set, return_nullable, return_template, strict, variadic_kind,
+     output_for)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: ListOutputFunctions :many
+SELECT name, output_for FROM sql_proc
+WHERE output_for <> ''
+ORDER BY oid;
 
 -- name: CreateProcArg :exec
 INSERT INTO sql_proc_arg (proc_oid, ord, name, type_oid, mode, has_default)

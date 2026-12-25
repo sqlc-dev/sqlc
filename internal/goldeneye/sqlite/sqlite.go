@@ -287,11 +287,12 @@ func (g *generator) functions(s *shell, base bool) ([]dialect.Function, error) {
 			isNullable = empty[o.row.key()] == "null"
 		}
 		fn := dialect.Function{
-			Name:     o.row.Name,
-			Kind:     o.kind,
-			Args:     o.sig.args(o.row.NArg),
-			Returns:  o.sig.Returns,
-			Nullable: isNullable,
+			Name:      o.row.Name,
+			Kind:      o.kind,
+			Args:      o.sig.args(o.row.NArg),
+			Returns:   o.sig.Returns,
+			Nullable:  isNullable,
+			OutputFor: outputFor[o.row.Name],
 		}
 		funcs = append(funcs, fn)
 		// A function that returns an integer for an integer and a real for
