@@ -555,11 +555,10 @@ func postgresBuiltinType(options *opts.Options, col *plugin.Column) string {
 
 	case "vector":
 		if driver == opts.SQLDriverPGXV5 {
-			if emitPointersForNull {
+			if emitPointersForNull && !notNull {
 				return "*pgvector.Vector"
-			} else {
-				return "pgvector.Vector"
 			}
+			return "pgvector.Vector"
 		}
 
 	case "void":
