@@ -69156,7 +69156,7 @@
       "insert_into_table": null
     }
   ],
-  "sqlc_version": "v1.31.1",
+  "sqlc_version": "v1.32.0",
   "plugin_options": "eyJvdXQiOiJnZW4iLCJpbmRlbnQiOiIgICIsImZpbGVuYW1lIjoiY29kZWdlbi5qc29uIn0=",
   "global_options": ""
 }

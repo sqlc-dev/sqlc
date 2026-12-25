@@ -77,6 +77,18 @@ const FlagPropagateNullable = "functions.propagate_nullable"
 // e.id.
 const FlagQualifyDuplicateColumns = "columns.qualify_duplicates"
 
+// FlagDropTypeCascade holds what DROP TYPE ... CASCADE drops along with the
+// type: "table" for the tables that use it, instead of only their columns.
+const FlagDropTypeCascade = "types.drop_cascade"
+
+// FlagIdentifierQuote holds the character that quotes an identifier, when it
+// is not a double quote.
+const FlagIdentifierQuote = "identifiers.quote"
+
+// FlagUnquotedIdentifierCase holds the case the dialect folds an unquoted
+// identifier to, when it folds it at all. The only one there is is "lower".
+const FlagUnquotedIdentifierCase = "identifiers.unquoted_case"
+
 // FlagDefaultSchema holds the schema the dialect puts an unqualified object
 // in, when that is not the catalog's own default: a type in it is reported
 // without its schema.
@@ -194,6 +206,27 @@ func (c *Catalog) QualifiesDuplicateColumns() bool {
 	}
 	v, _ := c.DialectFlag(c.dialectOID, FlagQualifyDuplicateColumns)
 	return v == "true"
+}
+
+// IdentifierQuote is the character the dialect quotes an identifier with.
+func (c *Catalog) IdentifierQuote() string {
+	if c.dialectOID != 0 {
+		if quote, _ := c.DialectFlag(c.dialectOID, FlagIdentifierQuote); quote != "" {
+			return quote
+		}
+	}
+	return `"`
+}
+
+// UnquotedIdentifierCase is the case the dialect folds an unquoted identifier
+// to, which is "lower" or, for a dialect that keeps the case it is written in,
+// empty. A name that isn't in that case has to be quoted.
+func (c *Catalog) UnquotedIdentifierCase() string {
+	if c.dialectOID == 0 {
+		return ""
+	}
+	v, _ := c.DialectFlag(c.dialectOID, FlagUnquotedIdentifierCase)
+	return v
 }
 
 // DefaultNamespaces lists the namespaces a type is reported from without

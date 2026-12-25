@@ -657,8 +657,7 @@ func convertCallStmt(n *pg.CallStmt) *ast.CallStmt {
 	}
 	rel, err := parseRelationFromNodes(n.Funccall.Funcname)
 	if err != nil {
-		// TODO: How should we handle errors?
-		panic(err)
+		panic(convertError{err})
 	}
 
 	return &ast.CallStmt{
@@ -1020,7 +1019,7 @@ func convertCreateEnumStmt(n *pg.CreateEnumStmt) *ast.CreateEnumStmt {
 	}
 	rel, err := parseRelationFromNodes(n.TypeName)
 	if err != nil {
-		panic(err)
+		panic(convertError{err})
 	}
 	return &ast.CreateEnumStmt{
 		TypeName: rel.TypeName(),
@@ -1092,7 +1091,7 @@ func convertCreateFunctionStmt(n *pg.CreateFunctionStmt) *ast.CreateFunctionStmt
 	}
 	rel, err := parseRelationFromNodes(n.Funcname)
 	if err != nil {
-		panic(err)
+		panic(convertError{err})
 	}
 	return &ast.CreateFunctionStmt{
 		Replace:    n.Replace,
@@ -1627,8 +1626,7 @@ func convertFuncCall(n *pg.FuncCall) *ast.FuncCall {
 	}
 	rel, err := parseRelationFromNodes(n.Funcname)
 	if err != nil {
-		// TODO: How should we handle errors?
-		panic(err)
+		panic(convertError{err})
 	}
 	return &ast.FuncCall{
 		Func:           rel.FuncName(),
@@ -1827,6 +1825,7 @@ func convertInsertStmt(n *pg.InsertStmt) *ast.InsertStmt {
 		Relation:          convertRangeVar(n.Relation),
 		Cols:              convertSlice(n.Cols),
 		SelectStmt:        convertNode(n.SelectStmt),
+		DefaultValues:     n.SelectStmt == nil,
 		OnConflictClause:  convertOnConflictClause(n.OnConflictClause),
 		ReturningList:     convertSlice(n.ReturningClause.GetExprs()),
 		ReturningOldAlias: oldAlias,
@@ -2565,7 +2564,7 @@ func convertSelectStmt(n *pg.SelectStmt) *ast.SelectStmt {
 	}
 	op, err := convertSetOperation(n.Op)
 	if err != nil {
-		panic(err)
+		panic(convertError{err})
 	}
 	return &ast.SelectStmt{
 		DistinctClause: convertSlice(n.DistinctClause),
@@ -2595,7 +2594,7 @@ func convertSetOperationStmt(n *pg.SetOperationStmt) *ast.SetOperationStmt {
 	}
 	op, err := convertSetOperation(n.Op)
 	if err != nil {
-		panic(err)
+		panic(convertError{err})
 	}
 	return &ast.SetOperationStmt{
 		Op:            op,
@@ -2663,7 +2662,7 @@ func convertSubLink(n *pg.SubLink) *ast.SubLink {
 	}
 	slt, err := convertSubLinkType(n.SubLinkType)
 	if err != nil {
-		panic(err)
+		panic(convertError{err})
 	}
 	return &ast.SubLink{
 		Xpr:         convertNode(n.Xpr),
@@ -2682,7 +2681,7 @@ func convertSubPlan(n *pg.SubPlan) *ast.SubPlan {
 	}
 	slt, err := convertSubLinkType(n.SubLinkType)
 	if err != nil {
-		panic(err)
+		panic(convertError{err})
 	}
 	return &ast.SubPlan{
 		Xpr:               convertNode(n.Xpr),

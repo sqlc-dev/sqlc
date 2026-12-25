@@ -40,6 +40,10 @@ func isNotNull(n *pcast.ColumnDef) bool {
 	return false
 }
 
+// convertToRangeVarList flattens the table references of an UPDATE or DELETE
+// into the tables and subqueries they join. A table function such as
+// JSON_TABLE, which sqlc has no node for, is left out: a query can read its
+// columns but never write to them.
 func convertToRangeVarList(list *ast.List, result *ast.List) {
 	if len(list.Items) == 0 {
 		return
@@ -48,44 +52,16 @@ func convertToRangeVarList(list *ast.List, result *ast.List) {
 
 	// Special case for joins in updates
 	case *ast.JoinExpr:
-		left, ok := rel.Larg.(*ast.RangeVar)
-		if !ok {
-			if list, check := rel.Larg.(*ast.List); check {
-				convertToRangeVarList(list, result)
-			} else if subselect, check := rel.Larg.(*ast.RangeSubselect); check {
-				// Handle subqueries in JOIN clauses
-				result.Items = append(result.Items, subselect)
+		for _, arg := range []ast.Node{rel.Larg, rel.Rarg} {
+			if nested, ok := arg.(*ast.List); ok {
+				convertToRangeVarList(nested, result)
 			} else {
-				panic("expected range var")
+				convertToRangeVarList(&ast.List{Items: []ast.Node{arg}}, result)
 			}
 		}
-		if left != nil {
-			result.Items = append(result.Items, left)
-		}
 
-		right, ok := rel.Rarg.(*ast.RangeVar)
-		if !ok {
-			if list, check := rel.Rarg.(*ast.List); check {
-				convertToRangeVarList(list, result)
-			} else if subselect, check := rel.Rarg.(*ast.RangeSubselect); check {
-				// Handle subqueries in JOIN clauses
-				result.Items = append(result.Items, subselect)
-			} else {
-				panic("expected range var")
-			}
-		}
-		if right != nil {
-			result.Items = append(result.Items, right)
-		}
-
-	case *ast.RangeVar:
+	case *ast.RangeVar, *ast.RangeSubselect:
 		result.Items = append(result.Items, rel)
-
-	case *ast.RangeSubselect:
-		result.Items = append(result.Items, rel)
-
-	default:
-		panic("expected range var")
 	}
 }
 

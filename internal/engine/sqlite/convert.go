@@ -99,6 +99,16 @@ func (c *cc) convert(node meyer.Node) ast.Node {
 		return c.convertFuncCall(n)
 
 	case *meyer.Ident:
+		// SQLite has no boolean literals: TRUE and FALSE are identifiers that
+		// name a constant when no column does.
+		if n.Quote == meyer.QuoteNone {
+			if isTrue := strings.EqualFold(n.Name, "true"); isTrue || strings.EqualFold(n.Name, "false") {
+				return &ast.A_Const{
+					Val:      &ast.Boolean{Boolval: isTrue},
+					Location: n.Pos(),
+				}
+			}
+		}
 		return c.columnRef(n.Pos(), n)
 
 	case *meyer.InExpr:
@@ -930,9 +940,8 @@ func (c *cc) convertBindParam(n *meyer.BindParam) ast.Node {
 		// A named parameter. sqlc carries the name through as the operand of
 		// a pseudo-operator and resolves it later. The operator is the
 		// parameter's own sigil, so the formatter can print the spelling the
-		// author chose — SQLite accepts :name, @name and $name, but sqlc
-		// gives them different meanings, so they must never be rewritten
-		// into one another.
+		// author chose out of :name, @name and $name. The compiler never sees
+		// one, since the preprocessor has numbered them all by then.
 		sigil := "@"
 		switch n.Kind {
 		case meyer.ParamColon:

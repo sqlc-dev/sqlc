@@ -9,8 +9,18 @@ INSERT INTO sql_namespace (name) VALUES (?);
 -- name: NamespaceOID :one
 SELECT oid FROM sql_namespace WHERE name = ?;
 
+-- name: NamespaceOIDFold :one
+-- The namespace a folded name refers to, preferring the one spelled that way.
+SELECT oid FROM sql_namespace
+WHERE name = sqlc.arg(name) COLLATE NOCASE
+ORDER BY name = sqlc.arg(name) DESC, oid
+LIMIT 1;
+
 -- name: ListNamespaces :many
-SELECT oid, name FROM sql_namespace ORDER BY oid;
+SELECT oid, name, comment FROM sql_namespace ORDER BY oid;
+
+-- name: SetNamespaceComment :exec
+UPDATE sql_namespace SET comment = ? WHERE oid = ?;
 
 -- ============================== sql_dialect ============================
 
@@ -111,6 +121,72 @@ SELECT oid, namespace_oid, name, expr, category, typtype, preferred,
 FROM sql_type
 WHERE oid = ?;
 
+-- name: DeclaredTypes :many
+-- The enums and composite types a schema declared, in the order it did.
+SELECT oid, name, typtype, comment
+FROM sql_type
+WHERE namespace_oid = ? AND family_oid IS NULL AND typtype IN ('e', 'c')
+ORDER BY oid;
+
+-- name: EnumFamilies :many
+SELECT name FROM sql_type
+WHERE family_oid IS NULL AND typtype = 'f'
+ORDER BY oid;
+
+-- name: UpdateType :exec
+UPDATE sql_type
+SET namespace_oid = ?, name = ?, expr = ?, typtype = ?, category = ?,
+    element_oid = ?, base_oid = ?, not_null = ?
+WHERE oid = ?;
+
+-- name: SetTypeExpr :exec
+UPDATE sql_type SET expr = ? WHERE oid = ?;
+
+-- name: SetTypeComment :exec
+UPDATE sql_type SET comment = ? WHERE oid = ?;
+
+-- name: TypeInstancesUsing :many
+-- The instances that take a type as an argument, as an array of it does.
+SELECT DISTINCT t.oid
+FROM sql_type t
+JOIN sql_type_arg a ON a.type_oid = t.oid
+WHERE a.arg_type_oid = ? AND t.family_oid IS NOT NULL
+ORDER BY t.oid;
+
+-- name: DeleteTypeArgs :exec
+DELETE FROM sql_type_arg WHERE type_oid = ?;
+
+-- name: DeleteTypeArgsOfType :exec
+DELETE FROM sql_type_arg WHERE arg_type_oid = ?;
+
+-- name: TablesUsingType :many
+SELECT DISTINCT c.oid
+FROM sql_class c
+JOIN sql_attribute a ON a.class_oid = c.oid
+WHERE a.type_oid = ? AND c.kind = 'r'
+ORDER BY c.oid;
+
+-- name: DeleteAttributesOfType :exec
+DELETE FROM sql_attribute WHERE type_oid = ?;
+
+-- name: DeleteOperatorsOfType :exec
+DELETE FROM sql_operator
+WHERE left_type_oid = sqlc.arg(type_oid)
+   OR right_type_oid = sqlc.arg(type_oid)
+   OR result_type_oid = sqlc.arg(type_oid);
+
+-- name: DeleteProcsOfType :exec
+DELETE FROM sql_proc
+WHERE return_type_oid = sqlc.arg(type_oid)
+   OR oid IN (SELECT a.proc_oid FROM sql_proc_arg a WHERE a.type_oid = sqlc.arg(type_oid));
+
+-- name: DeleteOrphanedProcArgs :exec
+DELETE FROM sql_proc_arg
+WHERE proc_oid NOT IN (SELECT oid FROM sql_proc);
+
+-- name: DeleteType :exec
+DELETE FROM sql_type WHERE oid = ?;
+
 -- name: CreateTypeRewrite :exec
 INSERT INTO sql_type_rewrite (dialect_oid, ord, pattern, template, cond)
 VALUES (?, ?, ?, ?, ?);
@@ -130,7 +206,11 @@ WHERE dialect_oid = ? ORDER BY ord;
 -- =============================== sql_class =============================
 
 -- name: CreateClass :execlastid
-INSERT INTO sql_class (namespace_oid, name, kind) VALUES (?, ?, ?);
+INSERT INTO sql_class (namespace_oid, name, kind, builtin, comment)
+VALUES (?, ?, ?, ?, ?);
+
+-- name: SetClassComment :exec
+UPDATE sql_class SET comment = ? WHERE oid = ?;
 
 -- name: ClassOID :one
 SELECT oid FROM sql_class WHERE namespace_oid = ? AND name = ?;
@@ -138,9 +218,9 @@ SELECT oid FROM sql_class WHERE namespace_oid = ? AND name = ?;
 -- name: ClassOIDByName :one
 SELECT oid FROM sql_class WHERE name = ? LIMIT 1;
 
--- name: ListTablesInNamespace :many
-SELECT oid, name FROM sql_class
-WHERE namespace_oid = ? AND kind = 'r'
+-- name: ListClassesInNamespace :many
+SELECT oid, name, kind, builtin, comment FROM sql_class
+WHERE namespace_oid = ?
 ORDER BY oid;
 
 -- name: DeleteClass :exec
@@ -154,8 +234,9 @@ UPDATE sql_class SET name = sqlc.arg(new_name) WHERE oid = sqlc.arg(oid);
 -- name: CreateAttribute :exec
 INSERT INTO sql_attribute (
     class_oid, name, type_oid, not_null, has_default, num,
-    decl_type, auto_increment, is_primary_key, is_unique, hidden
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    decl_type, auto_increment, is_primary_key, is_unique, hidden, source_oid,
+    comment
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: SetAttributePrimaryKey :exec
 UPDATE sql_attribute SET is_primary_key = 1, not_null = 1
@@ -183,6 +264,10 @@ WHERE class_oid = sqlc.arg(class_oid) AND name = sqlc.arg(name);
 UPDATE sql_attribute SET not_null = sqlc.arg(not_null)
 WHERE class_oid = sqlc.arg(class_oid) AND name = sqlc.arg(name);
 
+-- name: SetAttributeComment :execrows
+UPDATE sql_attribute SET comment = sqlc.arg(comment)
+WHERE class_oid = sqlc.arg(class_oid) AND name = sqlc.arg(name);
+
 -- name: MaxAttributeNum :one
 SELECT CAST(COALESCE(MAX(num), 0) AS INTEGER) AS num FROM sql_attribute WHERE class_oid = ?;
 
@@ -204,13 +289,13 @@ WHERE c.name = ?
 ORDER BY a.num;
 
 -- name: ClassAttributes :many
-SELECT oid, name, type_oid, not_null, hidden
+SELECT oid, name, type_oid, not_null, hidden, source_oid
 FROM sql_attribute
 WHERE class_oid = ?
 ORDER BY num;
 
 -- name: ListClassColumns :many
-SELECT a.name AS column_name, a.type_oid, a.not_null
+SELECT a.name AS column_name, a.type_oid, a.not_null, a.comment
 FROM sql_attribute a
 JOIN sql_type t ON t.oid = a.type_oid
 WHERE a.class_oid = ? AND a.hidden = 0
@@ -218,7 +303,8 @@ ORDER BY a.num;
 
 -- name: LookupAttribute :one
 SELECT ns.name AS schema_name, cls.name AS table_name, a.name AS column_name, a.num,
-       a.decl_type, a.auto_increment, a.is_primary_key, a.is_unique, a.not_null
+       a.decl_type, a.auto_increment, a.is_primary_key, a.is_unique, a.not_null,
+       a.source_oid
 FROM sql_attribute a
 JOIN sql_class cls ON cls.oid = a.class_oid
 JOIN sql_namespace ns ON ns.oid = cls.namespace_oid
@@ -234,8 +320,14 @@ INSERT INTO sql_constraint (class_oid, name, kind, columns) VALUES (?, ?, ?, ?);
 -- name: CreateProc :execlastid
 INSERT INTO sql_proc
     (namespace_oid, dialect_oid, name, kind,
-     return_type_oid, return_set, return_nullable, return_template, strict, variadic_kind)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+     return_type_oid, return_set, return_nullable, return_template, strict, variadic_kind,
+     output_for)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: ListOutputFunctions :many
+SELECT name, output_for FROM sql_proc
+WHERE output_for <> ''
+ORDER BY oid;
 
 -- name: CreateProcArg :exec
 INSERT INTO sql_proc_arg (proc_oid, ord, name, type_oid, mode, has_default)

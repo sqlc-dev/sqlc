@@ -1,5 +1,6 @@
 {
   "dialect": "postgresql",
+  "unquoted_identifier_case": "lower",
   "const": {
     "integer": "integer",
     "float": "numeric",

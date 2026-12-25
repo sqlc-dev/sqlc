@@ -42,6 +42,8 @@ func (c *cc) convert(node dw.Stmt) ast.Node {
 		return c.convertDropStatement(n)
 	case *dw.AlterStatement:
 		return c.convertAlterStatement(n)
+	case *dw.CommentOnStatement:
+		return convertCommentOnStatement(n)
 	default:
 		return todo(n)
 	}
@@ -1153,6 +1155,51 @@ func (c *cc) convertDropStatement(n *dw.DropStatement) ast.Node {
 			stmt.Tables = append(stmt.Tables, parseTableName(name.Catalog, name.Schema, name.Name))
 		}
 		return stmt
+	case dw.DropTypeType:
+		stmt := &ast.DropTypeStmt{IfExists: n.IfExists}
+		for _, name := range n.Names {
+			stmt.Types = append(stmt.Types, &ast.TypeName{
+				Schema: schemaName(name.Schema),
+				Name:   identifier(name.Name),
+			})
+		}
+		return stmt
+	default:
+		return todo(n)
+	}
+}
+
+func convertCommentOnStatement(n *dw.CommentOnStatement) ast.Node {
+	// The comment is NULL, which removes it, or a string.
+	var comment *string
+	if val, ok := n.Value.(*dw.ConstantExpression); ok && val.Value.Kind == dw.ValueString {
+		comment = &val.Value.Str
+	}
+	switch n.OnType {
+	case dw.CommentOnTable:
+		return &ast.CommentOnTableStmt{
+			Table:   parseTableName(n.Catalog, n.Schema, n.Name),
+			Comment: comment,
+		}
+	case dw.CommentOnView:
+		return &ast.CommentOnViewStmt{
+			View:    parseTableName(n.Catalog, n.Schema, n.Name),
+			Comment: comment,
+		}
+	case dw.CommentOnColumn:
+		return &ast.CommentOnColumnStmt{
+			Table:   parseTableName(n.Catalog, n.Schema, n.Name),
+			Col:     &ast.ColumnRef{Name: identifier(n.Column)},
+			Comment: comment,
+		}
+	case dw.CommentOnTypeEntry:
+		return &ast.CommentOnTypeStmt{
+			Type: &ast.TypeName{
+				Schema: schemaName(n.Schema),
+				Name:   identifier(n.Name),
+			},
+			Comment: comment,
+		}
 	default:
 		return todo(n)
 	}

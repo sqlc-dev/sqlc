@@ -62,3 +62,15 @@ func (d SQLDriver) Package() string {
 		return SQLPackageStandard
 	}
 }
+
+// ParseDriver is the driver that a sql_package generates code for.
+func ParseDriver(sqlPackage string) SQLDriver {
+	switch sqlPackage {
+	case SQLPackagePGXV4:
+		return SQLDriverPGXV4
+	case SQLPackagePGXV5:
+		return SQLDriverPGXV5
+	default:
+		return SQLDriverLibPQ
+	}
+}

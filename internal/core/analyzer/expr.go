@@ -551,6 +551,10 @@ func (a *analyzer) typeIndirection(e *ast.A_Indirection) (exprType, error) {
 		intT.typeOID = oid
 	}
 	for _, item := range listItems(e.Indirection) {
+		if field, ok := item.(*ast.String); ok {
+			t = a.typeField(t, field.Str)
+			continue
+		}
 		idx, ok := item.(*ast.A_Indices)
 		if !ok {
 			return exprType{}, fmt.Errorf("typeExpr: unsupported indirection %T", item)
@@ -571,6 +575,21 @@ func (a *analyzer) typeIndirection(e *ast.A_Indirection) (exprType, error) {
 		t.nullable = true
 	}
 	return t, nil
+}
+
+// typeField types a composite value's field, (addr).street. A field may
+// always be NULL, and one the type does not list is left untyped.
+func (a *analyzer) typeField(t exprType, field string) exprType {
+	if t.typeOID == 0 {
+		return exprType{nullable: true}
+	}
+	expr, ok := a.cat.CompositeField(t.typeOID, field)
+	if !ok {
+		return exprType{nullable: true}
+	}
+	out := a.lookupType(expr)
+	out.nullable = true
+	return out
 }
 
 // arrayOf is the type of an array of t's type.

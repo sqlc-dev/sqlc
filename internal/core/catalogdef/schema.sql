@@ -1,7 +1,9 @@
 -- sql_namespace: schemas / namespaces
+--   comment: what COMMENT ON SCHEMA says about it
 CREATE TABLE sql_namespace (
     oid     INTEGER PRIMARY KEY AUTOINCREMENT,
-    name    TEXT NOT NULL UNIQUE
+    name    TEXT NOT NULL UNIQUE,
+    comment TEXT NOT NULL DEFAULT ''
 );
 
 -- sql_dialect: registered SQL dialects (postgresql, sqlite, mysql, ...).
@@ -28,9 +30,14 @@ CREATE TABLE sql_dialect_flag (
 -- array, mood — or an instance, a family applied to arguments: numeric(10, 2),
 -- array(integer). expr is the canonical spelling of the whole expression and
 -- the row's identity; name is the family's name, on an instance too, so a
--- lookup by name finds the family and an instance points at it.
+-- lookup by name finds the family and an instance points at it. name keeps
+-- the case an enum or a composite type was declared with, since that is what
+-- generated code is named after, and matches whatever the case.
 --
---   typtype:       'b'ase | 'c'omposite | 'd'omain | 'e'num | 'p'seudo | 'r'ange
+--   typtype:       'b'ase | 'c'omposite | 'd'omain | 'e'num | 'p'seudo | 'r'ange |
+--                  'u'ndeclared: a name the schema used before declaring it |
+--                  enum 'f'amily: a type a column lists its values in, as
+--                  MySQL's enum('a', 'b')
 --   category:      'N'umeric | 'S'tring | 'B'oolean | 'D'atetime | 'A'rray |
 --                  'C'omposite | 'E'num | 'U'serdef | 'X'unknown
 --   preferred:     tie-breaker for implicit cast resolution within a category
@@ -42,12 +49,13 @@ CREATE TABLE sql_dialect_flag (
 --   canonical_oid: the row the engine reports this one as: an alias spelling
 --                  points at the type it names
 --   not_null:      a domain or alias type declared NOT NULL
+--   comment:       what COMMENT ON TYPE says about it
 --   dialect_oid:   NULL = standard / shared across dialects
 CREATE TABLE sql_type (
     oid           INTEGER PRIMARY KEY AUTOINCREMENT,
     namespace_oid INTEGER NOT NULL REFERENCES sql_namespace(oid),
     dialect_oid   INTEGER REFERENCES sql_dialect(oid),
-    name          TEXT NOT NULL,
+    name          TEXT NOT NULL COLLATE NOCASE,
     expr          TEXT NOT NULL,
     typtype       TEXT NOT NULL DEFAULT 'b',
     category      TEXT,
@@ -57,6 +65,7 @@ CREATE TABLE sql_type (
     base_oid      INTEGER REFERENCES sql_type(oid),
     canonical_oid INTEGER REFERENCES sql_type(oid),
     not_null      INTEGER NOT NULL DEFAULT 0,
+    comment       TEXT NOT NULL DEFAULT '',
     UNIQUE (namespace_oid, expr)
 );
 CREATE INDEX idx_sql_type_name ON sql_type(name);
@@ -111,12 +120,18 @@ CREATE TABLE sql_type_affinity (
 );
 
 -- sql_class: relations (tables, views, indexes).
---   kind: 'r' = table, 'v' = view, 'i' = index, 'c' = composite type, 'f' = foreign
+--   kind:    'r' = table, 'v' = view or a table created from a query,
+--            'i' = index, 'c' = composite type, 'f' = foreign
+--   builtin: the dialect comes with it, as with a system view, rather than
+--            the schema declaring it.
+--   comment: what the schema says about it, in COMMENT ON TABLE or inline
 CREATE TABLE sql_class (
     oid           INTEGER PRIMARY KEY AUTOINCREMENT,
     namespace_oid INTEGER NOT NULL REFERENCES sql_namespace(oid),
     name          TEXT NOT NULL,
     kind          TEXT NOT NULL DEFAULT 'r',
+    builtin       INTEGER NOT NULL DEFAULT 0,
+    comment       TEXT NOT NULL DEFAULT '',
     UNIQUE(namespace_oid, name)
 );
 
@@ -133,6 +148,9 @@ CREATE TABLE sql_class (
 --   hidden:          resolvable by name but absent from a star expansion and
 --                    from the relation's model, like the column an sqlite
 --                    fts5 table names after itself.
+--   source_oid:      the table column a view's column selects, or 0.
+--   comment:         what the schema says about it, in COMMENT ON COLUMN or
+--                    inline.
 CREATE TABLE sql_attribute (
     oid            INTEGER PRIMARY KEY AUTOINCREMENT,
     class_oid      INTEGER NOT NULL REFERENCES sql_class(oid),
@@ -146,6 +164,8 @@ CREATE TABLE sql_attribute (
     is_primary_key INTEGER NOT NULL DEFAULT 0,
     is_unique      INTEGER NOT NULL DEFAULT 0,
     hidden         INTEGER NOT NULL DEFAULT 0,
+    source_oid     INTEGER NOT NULL DEFAULT 0,
+    comment        TEXT NOT NULL DEFAULT '',
     UNIQUE(class_oid, name),
     UNIQUE(class_oid, num)
 );
@@ -168,6 +188,10 @@ CREATE TABLE sql_constraint (
 --   return_template: the result as an expression over the call's arguments,
 --                    when it depends on their values: Decimal(18, $2) for
 --                    toDecimal64(x, s). Empty for a result the type says.
+--   output_for: the type whose stored form clients can't read and that this
+--               function converts, as SQLite's json does jsonb: what
+--               PostgreSQL calls a type's output function. A name, since a
+--               dialect need not list the type. Empty for most.
 CREATE TABLE sql_proc (
     oid             INTEGER PRIMARY KEY AUTOINCREMENT,
     namespace_oid   INTEGER REFERENCES sql_namespace(oid),
@@ -179,7 +203,8 @@ CREATE TABLE sql_proc (
     return_nullable INTEGER NOT NULL DEFAULT 1,
     return_template TEXT NOT NULL DEFAULT '',
     strict          INTEGER NOT NULL DEFAULT 0,
-    variadic_kind   TEXT NOT NULL DEFAULT 'n'
+    variadic_kind   TEXT NOT NULL DEFAULT 'n',
+    output_for      TEXT NOT NULL DEFAULT ''
 );
 
 -- sql_proc_arg: ordered argument list for a proc.

@@ -93,6 +93,31 @@ func (n *A_Expr) negated() bool {
 	return ok && strings.HasPrefix(s.Str, "!")
 }
 
+// formatArrayOperator prints the operator of an "expr op ANY (array)" or
+// "expr op ALL (array)" comparison. The parser reduces LIKE and ILIKE to the
+// operators behind them in this position, so they are spelled back out here.
+func (n *A_Expr) formatArrayOperator(buf *TrackedBuffer, d format.Dialect) {
+	if n.Name != nil && len(n.Name.Items) == 1 {
+		if s, ok := n.Name.Items[0].(*String); ok {
+			switch s.Str {
+			case "~~":
+				buf.WriteString("LIKE")
+				return
+			case "!~~":
+				buf.WriteString("NOT LIKE")
+				return
+			case "~~*":
+				buf.WriteString("ILIKE")
+				return
+			case "!~~*":
+				buf.WriteString("NOT ILIKE")
+				return
+			}
+		}
+	}
+	buf.astFormat(n.Name, d)
+}
+
 func (n *A_Expr) Format(buf *TrackedBuffer, d format.Dialect) {
 	if n == nil {
 		return
@@ -106,6 +131,17 @@ func (n *A_Expr) Format(buf *TrackedBuffer, d format.Dialect) {
 	}
 
 	switch n.Kind {
+	case A_Expr_Kind_OP_ANY, A_Expr_Kind_OP_ALL:
+		buf.astFormat(n.Lexpr, d)
+		buf.WriteString(" ")
+		n.formatArrayOperator(buf, d)
+		if n.Kind == A_Expr_Kind_OP_ANY {
+			buf.WriteString(" ANY(")
+		} else {
+			buf.WriteString(" ALL(")
+		}
+		buf.astFormat(n.Rexpr, d)
+		buf.WriteString(")")
 	case A_Expr_Kind_IN:
 		buf.astFormat(n.Lexpr, d)
 		buf.WriteString(" IN (")

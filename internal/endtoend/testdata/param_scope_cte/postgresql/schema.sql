@@ -1,0 +1,3 @@
+CREATE TABLE products (id BIGINT NOT NULL PRIMARY KEY, name TEXT NOT NULL, price INT NOT NULL);
+CREATE TABLE discounts (product_id BIGINT NOT NULL, price VARCHAR(20));
+CREATE TABLE user_referrals (user_id BIGINT NOT NULL PRIMARY KEY, referrer_id BIGINT NOT NULL);

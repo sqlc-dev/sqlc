@@ -2,6 +2,7 @@ package analyzer
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/sqlc-dev/sqlc/internal/core"
 	"github.com/sqlc-dev/sqlc/internal/sql/ast"
@@ -169,8 +170,14 @@ func (a *analyzer) bindRangeVar(rv *ast.RangeVar) (scopeRel, error) {
 	// A WITH clause defines a relation that shadows nothing but is not in the
 	// catalog, so it is resolved before one.
 	if cte, ok := a.ctes[relName]; ok && (rv.Schemaname == nil || *rv.Schemaname == "") {
-		if rv.Alias != nil && rv.Alias.Aliasname != nil && *rv.Alias.Aliasname != "" {
-			cte.alias = *rv.Alias.Aliasname
+		if rv.Alias != nil {
+			if rv.Alias.Aliasname != nil && *rv.Alias.Aliasname != "" {
+				cte.alias = *rv.Alias.Aliasname
+			}
+			if rv.Alias.Colnames != nil && len(rv.Alias.Colnames.Items) > 0 {
+				cte.cols = slices.Clone(cte.cols)
+				renameColumns(&cte, rv.Alias.Colnames)
+			}
 		}
 		return cte, nil
 	}
@@ -203,6 +210,10 @@ func (a *analyzer) bindRangeVar(rv *ast.RangeVar) (scopeRel, error) {
 		return scopeRel{}, err
 	}
 	rel.cols = cols
+	if rv.Alias != nil && rv.Alias.Colnames != nil && len(rv.Alias.Colnames.Items) > 0 {
+		rel.cols = slices.Clone(rel.cols)
+		renameColumns(&rel, rv.Alias.Colnames)
+	}
 	return rel, nil
 }
 

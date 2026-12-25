@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/gotype"
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/opts"
 	"github.com/sqlc-dev/sqlc/internal/metadata"
 )
@@ -19,12 +21,16 @@ type ImportSpec struct {
 	Path string
 }
 
-func (s ImportSpec) String() string {
-	if s.ID != "" {
-		return fmt.Sprintf("%s %q", s.ID, s.Path)
-	} else {
-		return fmt.Sprintf("%q", s.Path)
+// importGroups is the import declaration for the standard library and the
+// other imports, each in a group of their own.
+func importGroups(specs [][]ImportSpec) [][]*goast.Import {
+	groups := make([][]*goast.Import, len(specs))
+	for i, group := range specs {
+		for _, spec := range group {
+			groups[i] = append(groups[i], &goast.Import{Name: spec.ID, Path: spec.Path})
+		}
 	}
+	return groups
 }
 
 func mergeImports(imps ...fileImports) [][]ImportSpec {
@@ -68,17 +74,12 @@ type importer struct {
 func (i *importer) usesType(typ string) bool {
 	for _, strct := range i.Structs {
 		for _, f := range strct.Fields {
-			if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, typ) {
+			if typeUses(f.Type, typ) {
 				return true
 			}
 		}
 	}
 	return false
-}
-
-func (i *importer) HasImports(filename string) bool {
-	imports := i.Imports(filename)
-	return len(imports[0]) != 0 || len(imports[1]) != 0
 }
 
 func (i *importer) Imports(filename string) [][]ImportSpec {
@@ -125,7 +126,7 @@ func (i *importer) dbImports() fileImports {
 		{Path: "context"},
 	}
 
-	sqlpkg := parseDriver(i.Options.SqlPackage)
+	sqlpkg := opts.ParseDriver(i.Options.SqlPackage)
 	switch sqlpkg {
 	case opts.SQLDriverPGXV4:
 		pkg = append(pkg, ImportSpec{Path: "github.com/jackc/pgconn"})
@@ -194,7 +195,7 @@ func buildImports(options *opts.Options, engine string, queries []Query, uses fu
 		std["database/sql"] = struct{}{}
 	}
 
-	sqlpkg := parseDriver(options.SqlPackage)
+	sqlpkg := opts.ParseDriver(options.SqlPackage)
 	for _, q := range queries {
 		if q.Cmd == metadata.CmdExecResult {
 			switch sqlpkg {
@@ -242,7 +243,7 @@ func buildImports(options *opts.Options, engine string, queries []Query, uses fu
 	// them, and an override whose type carries the same qualifier brings
 	// its own import: a PostgreSQL numeric overridden to another package's
 	// decimal.Decimal must not pull in shopspring's as well.
-	if usesDriverTypes(engine) {
+	if gotype.UsesDriverTypes(engine) {
 		for qualifier, path := range driverTypes {
 			if uses(qualifier) && !overrideHasQualifier(overrideTypes, qualifier) {
 				pkg[ImportSpec{Path: path}] = struct{}{}
@@ -287,7 +288,7 @@ func buildImports(options *opts.Options, engine string, queries []Query, uses fu
 	// reference types as `models.User` regardless of how the actual
 	// package is named.
 	if options.ModelsAreExternal() {
-		if uses(options.ModelsTypeQualifier()) {
+		if uses(opts.ModelsImportAlias + ".") {
 			pkg[ImportSpec{Path: options.OutputModelsImport, ID: opts.ModelsImportAlias}] = struct{}{}
 		}
 	}
@@ -302,12 +303,12 @@ func (i *importer) interfaceImports() fileImports {
 				if usesBatch([]Query{q}) {
 					continue
 				}
-				if hasPrefixIgnoringSliceAndPointerPrefix(q.Ret.Type(), name) {
+				if typeUses(q.Ret.Type(), name) {
 					return true
 				}
 			}
 			for _, f := range q.Arg.Pairs() {
-				if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+				if typeUses(f.Type, name) {
 					return true
 				}
 			}
@@ -365,26 +366,26 @@ func (i *importer) queryImports(filename string) fileImports {
 			if q.hasRetType() {
 				if q.Ret.EmitStruct() {
 					for _, f := range q.Ret.Struct.Fields {
-						if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+						if typeUses(f.Type, name) {
 							return true
 						}
 					}
 				}
-				if hasPrefixIgnoringSliceAndPointerPrefix(q.Ret.Type(), name) {
+				if typeUses(q.Ret.Type(), name) {
 					return true
 				}
 			}
 			// Check the fields of the argument struct if it's emitted
 			if q.Arg.EmitStruct() {
 				for _, f := range q.Arg.Struct.Fields {
-					if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+					if typeUses(f.Type, name) {
 						return true
 					}
 				}
 			}
 			// Check the argument pairs inside the method definition
 			for _, f := range q.Arg.Pairs() {
-				if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+				if typeUses(f.Type, name) {
 					return true
 				}
 			}
@@ -397,17 +398,17 @@ func (i *importer) queryImports(filename string) fileImports {
 			if q.hasRetType() {
 				if q.Ret.IsStruct() {
 					for _, f := range q.Ret.Struct.Fields {
-						if strings.HasPrefix(f.Type, "[]") && f.Type != "[]byte" {
+						if isSlice(f.Type) {
 							return true
 						}
 						for _, embed := range f.EmbedFields {
-							if strings.HasPrefix(embed.Type, "[]") && embed.Type != "[]byte" {
+							if isSlice(embed.Type) {
 								return true
 							}
 						}
 					}
 				} else {
-					if strings.HasPrefix(q.Ret.Type(), "[]") && q.Ret.Type() != "[]byte" {
+					if isSlice(q.Ret.Type()) {
 						return true
 					}
 				}
@@ -415,12 +416,12 @@ func (i *importer) queryImports(filename string) fileImports {
 			if !q.Arg.isEmpty() {
 				if q.Arg.IsStruct() {
 					for _, f := range q.Arg.Struct.Fields {
-						if strings.HasPrefix(f.Type, "[]") && f.Type != "[]byte" && !f.HasSqlcSlice() {
+						if isSlice(f.Type) && !f.HasSqlcSlice() {
 							return true
 						}
 					}
 				} else {
-					if strings.HasPrefix(q.Arg.Type(), "[]") && q.Arg.Type() != "[]byte" && !q.Arg.HasSqlcSlices() {
+					if isSlice(q.Arg.Type()) && !q.Arg.HasSqlcSlices() {
 						return true
 					}
 				}
@@ -450,7 +451,7 @@ func (i *importer) queryImports(filename string) fileImports {
 		std["context"] = struct{}{}
 	}
 
-	sqlpkg := parseDriver(i.Options.SqlPackage)
+	sqlpkg := opts.ParseDriver(i.Options.SqlPackage)
 	if sqlcSliceScan() && !sqlpkg.IsPGX() {
 		std["strings"] = struct{}{}
 	}
@@ -475,12 +476,12 @@ func (i *importer) copyfromImports() fileImports {
 	std, pkg := buildImports(i.Options, i.Engine, copyFromQueries, func(name string) bool {
 		for _, q := range copyFromQueries {
 			if q.hasRetType() {
-				if strings.HasPrefix(q.Ret.Type(), name) {
+				if strings.HasPrefix(goast.String(q.Ret.Type()), name) {
 					return true
 				}
 			}
 			if !q.Arg.isEmpty() {
-				if strings.HasPrefix(q.Arg.Type(), name) {
+				if strings.HasPrefix(goast.String(q.Arg.Type()), name) {
 					return true
 				}
 			}
@@ -512,24 +513,24 @@ func (i *importer) batchImports() fileImports {
 			if q.hasRetType() {
 				if q.Ret.EmitStruct() {
 					for _, f := range q.Ret.Struct.Fields {
-						if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+						if typeUses(f.Type, name) {
 							return true
 						}
 					}
 				}
-				if hasPrefixIgnoringSliceAndPointerPrefix(q.Ret.Type(), name) {
+				if typeUses(q.Ret.Type(), name) {
 					return true
 				}
 			}
 			if q.Arg.EmitStruct() {
 				for _, f := range q.Arg.Struct.Fields {
-					if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+					if typeUses(f.Type, name) {
 						return true
 					}
 				}
 			}
 			for _, f := range q.Arg.Pairs() {
-				if hasPrefixIgnoringSliceAndPointerPrefix(f.Type, name) {
+				if typeUses(f.Type, name) {
 					return true
 				}
 			}
@@ -539,7 +540,7 @@ func (i *importer) batchImports() fileImports {
 
 	std["context"] = struct{}{}
 	std["errors"] = struct{}{}
-	sqlpkg := parseDriver(i.Options.SqlPackage)
+	sqlpkg := opts.ParseDriver(i.Options.SqlPackage)
 	switch sqlpkg {
 	case opts.SQLDriverPGXV4:
 		pkg[ImportSpec{Path: "github.com/jackc/pgx/v4"}] = struct{}{}
@@ -558,6 +559,11 @@ func trimSliceAndPointerPrefix(v string) string {
 		}
 		v = trimmed
 	}
+}
+
+// typeUses reports whether t uses the type, or the package, that prefix names.
+func typeUses(t goast.Expr, prefix string) bool {
+	return hasPrefixIgnoringSliceAndPointerPrefix(goast.String(t), prefix)
 }
 
 // hasPrefixIgnoringSliceAndPointerPrefix reports whether the type s names

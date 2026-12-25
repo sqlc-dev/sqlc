@@ -46,6 +46,16 @@ type Column struct {
 	IsSqlcSlice bool // is this sqlc.slice()
 
 	skipTableRequiredCheck bool
+
+	// source is the catalog column this one passes through unchanged. Table
+	// can't tell, as it names the CTE for a column read from one. It is nil
+	// for computed columns.
+	source *columnSource
+}
+
+type columnSource struct {
+	table *ast.TableName
+	name  string
 }
 
 type Query struct {

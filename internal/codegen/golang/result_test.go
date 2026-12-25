@@ -3,6 +3,7 @@ package golang
 import (
 	"testing"
 
+	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
 	"github.com/sqlc-dev/sqlc/internal/metadata"
 	"github.com/sqlc-dev/sqlc/internal/plugin"
 )
@@ -85,27 +86,27 @@ func TestNonConflictingName(t *testing.T) {
 	}{
 		{
 			name: "no conflict",
-			arg:  QueryValue{Name: "id", Typ: "string"},
+			arg:  QueryValue{Name: "id", Typ: goast.Name("string")},
 			want: "result",
 		},
 		{
 			name: "single argument conflict",
-			arg:  QueryValue{Name: "result", Typ: "string"},
+			arg:  QueryValue{Name: "result", Typ: goast.Name("string")},
 			want: "result_2",
 		},
 		{
 			name: "flattened struct argument conflict",
 			arg: QueryValue{Struct: &Struct{Fields: []Field{
-				{Name: "State"},
-				{Name: "Result"},
-				{Name: "ID"},
+				{Name: "State", Type: goast.Name("string")},
+				{Name: "Result", Type: goast.Name("string")},
+				{Name: "ID", Type: goast.Name("int64")},
 			}}},
 			want: "result_2",
 		},
 		{
 			name: "struct argument is named arg",
 			arg: QueryValue{Emit: true, Name: "arg", Struct: &Struct{Fields: []Field{
-				{Name: "Result"},
+				{Name: "Result", Type: goast.Name("string")},
 			}}},
 			want: "result",
 		},
