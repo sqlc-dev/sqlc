@@ -1,8 +1,8 @@
 -- name: GetPerson :one
 SELECT * FROM people WHERE id = $1;
 
--- name: ListMoods :many
-SELECT * FROM moods;
+-- name: ListFeelings :many
+SELECT * FROM feelings;
 
 -- name: ListByFeeling :many
 SELECT id, size FROM people WHERE feeling = $1 AND size = $2;

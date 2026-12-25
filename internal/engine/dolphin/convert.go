@@ -100,6 +100,16 @@ func (c *cc) convertAlterTableStmt(n *pcast.AlterTableStmt) ast.Node {
 				})
 			}
 
+		case pcast.AlterTableOption:
+			for _, opt := range spec.Options {
+				if opt.Tp == pcast.TableOptionComment {
+					alt.Cmds.Items = append(alt.Cmds.Items, &ast.AlterTableCmd{
+						Subtype: ast.AT_SetComment,
+						Comment: &opt.StrValue,
+					})
+				}
+			}
+
 		case pcast.AlterTableAlterColumn:
 			// 	spew.Dump("alter column", spec)
 

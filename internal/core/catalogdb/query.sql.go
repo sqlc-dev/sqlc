@@ -88,8 +88,9 @@ const createAttribute = `-- name: CreateAttribute :exec
 
 INSERT INTO sql_attribute (
     class_oid, name, type_oid, not_null, has_default, num,
-    decl_type, auto_increment, is_primary_key, is_unique, hidden, source_oid
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    decl_type, auto_increment, is_primary_key, is_unique, hidden, source_oid,
+    comment
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateAttributeParams struct {
@@ -105,6 +106,7 @@ type CreateAttributeParams struct {
 	IsUnique      int64
 	Hidden        int64
 	SourceOid     int64
+	Comment       string
 }
 
 // ============================= sql_attribute ===========================
@@ -122,6 +124,7 @@ func (q *Queries) CreateAttribute(ctx context.Context, arg CreateAttributeParams
 		arg.IsUnique,
 		arg.Hidden,
 		arg.SourceOid,
+		arg.Comment,
 	)
 	return err
 }
@@ -154,18 +157,27 @@ func (q *Queries) CreateCast(ctx context.Context, arg CreateCastParams) error {
 
 const createClass = `-- name: CreateClass :execlastid
 
-INSERT INTO sql_class (namespace_oid, name, kind) VALUES (?, ?, ?)
+INSERT INTO sql_class (namespace_oid, name, kind, builtin, comment)
+VALUES (?, ?, ?, ?, ?)
 `
 
 type CreateClassParams struct {
 	NamespaceOid int64
 	Name         string
 	Kind         string
+	Builtin      int64
+	Comment      string
 }
 
 // =============================== sql_class =============================
 func (q *Queries) CreateClass(ctx context.Context, arg CreateClassParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, createClass, arg.NamespaceOid, arg.Name, arg.Kind)
+	result, err := q.db.ExecContext(ctx, createClass,
+		arg.NamespaceOid,
+		arg.Name,
+		arg.Kind,
+		arg.Builtin,
+		arg.Comment,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -840,7 +852,7 @@ func (q *Queries) FindProcsInNamespaces(ctx context.Context, arg FindProcsInName
 }
 
 const listClassColumns = `-- name: ListClassColumns :many
-SELECT a.name AS column_name, a.type_oid, a.not_null
+SELECT a.name AS column_name, a.type_oid, a.not_null, a.comment
 FROM sql_attribute a
 JOIN sql_type t ON t.oid = a.type_oid
 WHERE a.class_oid = ? AND a.hidden = 0
@@ -851,6 +863,7 @@ type ListClassColumnsRow struct {
 	ColumnName string
 	TypeOid    int64
 	NotNull    int64
+	Comment    string
 }
 
 func (q *Queries) ListClassColumns(ctx context.Context, classOid int64) ([]ListClassColumnsRow, error) {
@@ -862,7 +875,12 @@ func (q *Queries) ListClassColumns(ctx context.Context, classOid int64) ([]ListC
 	var items []ListClassColumnsRow
 	for rows.Next() {
 		var i ListClassColumnsRow
-		if err := rows.Scan(&i.ColumnName, &i.TypeOid, &i.NotNull); err != nil {
+		if err := rows.Scan(
+			&i.ColumnName,
+			&i.TypeOid,
+			&i.NotNull,
+			&i.Comment,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -877,15 +895,17 @@ func (q *Queries) ListClassColumns(ctx context.Context, classOid int64) ([]ListC
 }
 
 const listClassesInNamespace = `-- name: ListClassesInNamespace :many
-SELECT oid, name, kind FROM sql_class
+SELECT oid, name, kind, builtin, comment FROM sql_class
 WHERE namespace_oid = ?
 ORDER BY oid
 `
 
 type ListClassesInNamespaceRow struct {
-	Oid  int64
-	Name string
-	Kind string
+	Oid     int64
+	Name    string
+	Kind    string
+	Builtin int64
+	Comment string
 }
 
 func (q *Queries) ListClassesInNamespace(ctx context.Context, namespaceOid int64) ([]ListClassesInNamespaceRow, error) {
@@ -897,7 +917,13 @@ func (q *Queries) ListClassesInNamespace(ctx context.Context, namespaceOid int64
 	var items []ListClassesInNamespaceRow
 	for rows.Next() {
 		var i ListClassesInNamespaceRow
-		if err := rows.Scan(&i.Oid, &i.Name, &i.Kind); err != nil {
+		if err := rows.Scan(
+			&i.Oid,
+			&i.Name,
+			&i.Kind,
+			&i.Builtin,
+			&i.Comment,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -912,7 +938,7 @@ func (q *Queries) ListClassesInNamespace(ctx context.Context, namespaceOid int64
 }
 
 const listNamespaces = `-- name: ListNamespaces :many
-SELECT oid, name FROM sql_namespace ORDER BY oid
+SELECT oid, name, comment FROM sql_namespace ORDER BY oid
 `
 
 func (q *Queries) ListNamespaces(ctx context.Context) ([]SqlNamespace, error) {
@@ -924,7 +950,7 @@ func (q *Queries) ListNamespaces(ctx context.Context) ([]SqlNamespace, error) {
 	var items []SqlNamespace
 	for rows.Next() {
 		var i SqlNamespace
-		if err := rows.Scan(&i.Oid, &i.Name); err != nil {
+		if err := rows.Scan(&i.Oid, &i.Name, &i.Comment); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -959,40 +985,6 @@ func (q *Queries) ListOutputFunctions(ctx context.Context) ([]ListOutputFunction
 	for rows.Next() {
 		var i ListOutputFunctionsRow
 		if err := rows.Scan(&i.Name, &i.OutputFor); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTablesInNamespace = `-- name: ListTablesInNamespace :many
-SELECT oid, name FROM sql_class
-WHERE namespace_oid = ? AND kind = 'r'
-ORDER BY oid
-`
-
-type ListTablesInNamespaceRow struct {
-	Oid  int64
-	Name string
-}
-
-func (q *Queries) ListTablesInNamespace(ctx context.Context, namespaceOid int64) ([]ListTablesInNamespaceRow, error) {
-	rows, err := q.db.QueryContext(ctx, listTablesInNamespace, namespaceOid)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListTablesInNamespaceRow
-	for rows.Next() {
-		var i ListTablesInNamespaceRow
-		if err := rows.Scan(&i.Oid, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1310,6 +1302,25 @@ func (q *Queries) SeededDialect(ctx context.Context) (SqlDialect, error) {
 	return i, err
 }
 
+const setAttributeComment = `-- name: SetAttributeComment :execrows
+UPDATE sql_attribute SET comment = ?1
+WHERE class_oid = ?2 AND name = ?3
+`
+
+type SetAttributeCommentParams struct {
+	Comment  string
+	ClassOid int64
+	Name     string
+}
+
+func (q *Queries) SetAttributeComment(ctx context.Context, arg SetAttributeCommentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setAttributeComment, arg.Comment, arg.ClassOid, arg.Name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setAttributeNotNull = `-- name: SetAttributeNotNull :exec
 UPDATE sql_attribute SET not_null = ?1
 WHERE class_oid = ?2 AND name = ?3
@@ -1378,6 +1389,20 @@ func (q *Queries) SetAttributeUnique(ctx context.Context, arg SetAttributeUnique
 	return err
 }
 
+const setClassComment = `-- name: SetClassComment :exec
+UPDATE sql_class SET comment = ? WHERE oid = ?
+`
+
+type SetClassCommentParams struct {
+	Comment string
+	Oid     int64
+}
+
+func (q *Queries) SetClassComment(ctx context.Context, arg SetClassCommentParams) error {
+	_, err := q.db.ExecContext(ctx, setClassComment, arg.Comment, arg.Oid)
+	return err
+}
+
 const setDialectFlag = `-- name: SetDialectFlag :exec
 INSERT INTO sql_dialect_flag (dialect_oid, key, value)
 VALUES (?, ?, ?)
@@ -1392,6 +1417,20 @@ type SetDialectFlagParams struct {
 
 func (q *Queries) SetDialectFlag(ctx context.Context, arg SetDialectFlagParams) error {
 	_, err := q.db.ExecContext(ctx, setDialectFlag, arg.DialectOid, arg.Key, arg.Value)
+	return err
+}
+
+const setNamespaceComment = `-- name: SetNamespaceComment :exec
+UPDATE sql_namespace SET comment = ? WHERE oid = ?
+`
+
+type SetNamespaceCommentParams struct {
+	Comment string
+	Oid     int64
+}
+
+func (q *Queries) SetNamespaceComment(ctx context.Context, arg SetNamespaceCommentParams) error {
+	_, err := q.db.ExecContext(ctx, setNamespaceComment, arg.Comment, arg.Oid)
 	return err
 }
 

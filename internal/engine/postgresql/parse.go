@@ -460,7 +460,7 @@ func translate(node *nodes.Node) (ast.Node, error) {
 				Comment: makeString(n.Comment),
 			}, nil
 
-		case nodes.ObjectType_OBJECT_VIEW:
+		case nodes.ObjectType_OBJECT_VIEW, nodes.ObjectType_OBJECT_MATVIEW:
 			rel, err := parseRelation(n.Object)
 			if err != nil {
 				return nil, fmt.Errorf("COMMENT ON VIEW: %w", err)

@@ -199,25 +199,19 @@ func (q *Queries) ListByHistory(ctx context.Context, history string) ([]int32, e
 	return items, nil
 }
 
-const listMoods = `-- name: ListMoods :many
-SELECT id, feeling, size FROM moods;
+const listFeelings = `-- name: ListFeelings :many
+SELECT id, feeling, size FROM feelings;
 `
 
-type ListMoodsRow struct {
-	ID      int32
-	Feeling Mood
-	Size    PeopleSize
-}
-
-func (q *Queries) ListMoods(ctx context.Context) ([]ListMoodsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listMoods)
+func (q *Queries) ListFeelings(ctx context.Context) ([]Feeling, error) {
+	rows, err := q.db.QueryContext(ctx, listFeelings)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListMoodsRow
+	var items []Feeling
 	for rows.Next() {
-		var i ListMoodsRow
+		var i Feeling
 		if err := rows.Scan(&i.ID, &i.Feeling, &i.Size); err != nil {
 			return nil, err
 		}

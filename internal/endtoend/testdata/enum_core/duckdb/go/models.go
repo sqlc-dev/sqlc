@@ -180,6 +180,12 @@ func (ns NullPeopleSize) Value() (driver.Value, error) {
 	return string(ns.PeopleSize), nil
 }
 
+type Feeling struct {
+	ID      int32
+	Feeling Mood
+	Size    PeopleSize
+}
+
 type Person struct {
 	ID       int32
 	Feeling  Mood

@@ -953,7 +953,7 @@ func (b *builder) addRelation(rel Relation) error {
 	if kind == "" {
 		kind = "r"
 	}
-	classOID, err := b.cat.CreateClass(nsOID, rel.Name, kind)
+	classOID, err := b.cat.CreateClass(core.ClassSpec{NamespaceOID: nsOID, Name: rel.Name, Kind: kind, Builtin: true})
 	if err != nil {
 		return err
 	}

@@ -137,20 +137,15 @@ const viewBySize = `-- name: ViewBySize :many
 SELECT id, user_size FROM user_sizes WHERE user_size = ?
 `
 
-type ViewBySizeRow struct {
-	ID       int32
-	UserSize UsersSize
-}
-
-func (q *Queries) ViewBySize(ctx context.Context, userSize UsersSize) ([]ViewBySizeRow, error) {
+func (q *Queries) ViewBySize(ctx context.Context, userSize UsersSize) ([]UserSize, error) {
 	rows, err := q.db.QueryContext(ctx, viewBySize, userSize)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ViewBySizeRow
+	var items []UserSize
 	for rows.Next() {
-		var i ViewBySizeRow
+		var i UserSize
 		if err := rows.Scan(&i.ID, &i.UserSize); err != nil {
 			return nil, err
 		}

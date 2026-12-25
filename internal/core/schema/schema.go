@@ -40,6 +40,14 @@ func Apply(cat *core.Catalog, n ast.Node) error {
 		return applyDropType(cat, v)
 	case *ast.CommentOnTypeStmt:
 		return applyCommentOnType(cat, v)
+	case *ast.CommentOnSchemaStmt:
+		return applyCommentOnSchema(cat, v)
+	case *ast.CommentOnTableStmt:
+		return applyCommentOnClass(cat, v.Table, v.Comment)
+	case *ast.CommentOnViewStmt:
+		return applyCommentOnClass(cat, v.View, v.Comment)
+	case *ast.CommentOnColumnStmt:
+		return applyCommentOnColumn(cat, v)
 	case *ast.CreateDomainStmt:
 		return applyCreateDomain(cat, v)
 	case *ast.CompositeTypeStmt:
@@ -103,7 +111,7 @@ func applyView(cat *core.Catalog, rel *ast.RangeVar, aliases *ast.List, query as
 		return fmt.Errorf("view %q: %w", name, err)
 	}
 
-	classOID, err := cat.CreateClass(nsOID, name, "v")
+	classOID, err := cat.CreateClass(core.ClassSpec{NamespaceOID: nsOID, Name: name, Kind: "v"})
 	if err != nil {
 		return err
 	}
@@ -170,7 +178,12 @@ func applyCreateTable(cat *core.Catalog, stmt *ast.CreateTableStmt) error {
 		}
 		return fmt.Errorf("relation %q already exists", stmt.Name.Name)
 	}
-	classOID, err := cat.CreateClass(nsOID, stmt.Name.Name, "r")
+	classOID, err := cat.CreateClass(core.ClassSpec{
+		NamespaceOID: nsOID,
+		Name:         stmt.Name.Name,
+		Kind:         "r",
+		Comment:      stmt.Comment,
+	})
 	if err != nil {
 		return err
 	}
@@ -191,6 +204,7 @@ func applyCreateTable(cat *core.Catalog, stmt *ast.CreateTableStmt) error {
 			IsPrimaryKey: col.PrimaryKey,
 			DeclType:     declType(col.TypeName),
 			Hidden:       col.IsHidden,
+			Comment:      col.Comment,
 		}); err != nil {
 			return fmt.Errorf("attr %s.%s: %w", stmt.Name.Name, col.Colname, err)
 		}
@@ -262,6 +276,7 @@ func applyAlterTable(cat *core.Catalog, stmt *ast.AlterTableStmt) error {
 				NotNull:      cmd.Def.IsNotNull || cmd.Def.PrimaryKey || typeNotNull(cat, typeOID),
 				IsPrimaryKey: cmd.Def.PrimaryKey,
 				DeclType:     declType(cmd.Def.TypeName),
+				Comment:      cmd.Def.Comment,
 			}); err != nil {
 				return err
 			}
@@ -299,6 +314,17 @@ func applyAlterTable(cat *core.Catalog, stmt *ast.AlterTableStmt) error {
 				continue
 			}
 			if err := cat.SetAttributeNotNull(classOID, *cmd.Name, cmd.Subtype == ast.AT_SetNotNull); err != nil {
+				return err
+			}
+		case ast.AT_SetComment:
+			if err := cat.SetClassComment(classOID, deref(cmd.Comment)); err != nil {
+				return err
+			}
+		case ast.AT_SetColumnComment:
+			if cmd.Name == nil {
+				continue
+			}
+			if err := cat.SetAttributeComment(classOID, *cmd.Name, deref(cmd.Comment)); err != nil && !cmd.MissingOk {
 				return err
 			}
 		}

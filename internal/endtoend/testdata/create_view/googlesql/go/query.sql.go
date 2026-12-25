@@ -7,28 +7,21 @@ package querytest
 
 import (
 	"context"
-	"database/sql"
 )
 
 const listVenueNames = `-- name: ListVenueNames :many
 SELECT id, name, city FROM venue_names
 `
 
-type ListVenueNamesRow struct {
-	ID   int64
-	Name string
-	City sql.NullString
-}
-
-func (q *Queries) ListVenueNames(ctx context.Context) ([]ListVenueNamesRow, error) {
+func (q *Queries) ListVenueNames(ctx context.Context) ([]VenueName, error) {
 	rows, err := q.db.QueryContext(ctx, listVenueNames)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListVenueNamesRow
+	var items []VenueName
 	for rows.Next() {
-		var i ListVenueNamesRow
+		var i VenueName
 		if err := rows.Scan(&i.ID, &i.Name, &i.City); err != nil {
 			return nil, err
 		}
