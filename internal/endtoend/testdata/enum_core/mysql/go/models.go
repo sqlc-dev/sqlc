@@ -135,9 +135,18 @@ func (ns NullUsersSize) Value() (driver.Value, error) {
 	return string(ns.UsersSize), nil
 }
 
+type Size struct {
+	UserSize UsersSize
+}
+
 type User struct {
 	ID    int32
 	Size  UsersSize
 	Alt   NullUsersAlt
 	Perms UsersPerms
+}
+
+type UserSize struct {
+	ID       int32
+	UserSize UsersSize
 }

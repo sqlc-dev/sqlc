@@ -165,21 +165,15 @@ const viewByRole = `-- name: ViewByRole :many
 SELECT id, role, moods FROM account_roles WHERE role = $1 AND 'ok' = ANY(moods)
 `
 
-type ViewByRoleRow struct {
-	ID    int32
-	Role  UserRole
-	Moods []Feeling
-}
-
-func (q *Queries) ViewByRole(ctx context.Context, role UserRole) ([]ViewByRoleRow, error) {
+func (q *Queries) ViewByRole(ctx context.Context, role UserRole) ([]AccountRole, error) {
 	rows, err := q.db.Query(ctx, viewByRole, role)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ViewByRoleRow
+	var items []AccountRole
 	for rows.Next() {
-		var i ViewByRoleRow
+		var i AccountRole
 		if err := rows.Scan(&i.ID, &i.Role, &i.Moods); err != nil {
 			return nil, err
 		}

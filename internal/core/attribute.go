@@ -24,6 +24,7 @@ type AttributeSpec struct {
 	Hidden bool
 	// SourceOID is the table column a view's column selects, if it is one.
 	SourceOID int64
+	Comment   string
 }
 
 func (c *Catalog) CreateAttributeSpec(s AttributeSpec) error {
@@ -40,6 +41,7 @@ func (c *Catalog) CreateAttributeSpec(s AttributeSpec) error {
 		IsUnique:      boolToInt64(s.IsUnique),
 		Hidden:        boolToInt64(s.Hidden),
 		SourceOid:     s.SourceOID,
+		Comment:       s.Comment,
 	})
 	if err != nil {
 		return fmt.Errorf("create attribute %q on class %d: %w", s.Name, s.ClassOID, err)
@@ -106,6 +108,21 @@ func (c *Catalog) SetAttributeNotNull(classOID int64, name string, notNull bool)
 	})
 	if err != nil {
 		return fmt.Errorf("set null of attribute %q on class %d: %w", name, classOID, err)
+	}
+	return nil
+}
+
+func (c *Catalog) SetAttributeComment(classOID int64, name, comment string) error {
+	n, err := c.q.SetAttributeComment(context.Background(), catalogdb.SetAttributeCommentParams{
+		ClassOid: classOID,
+		Name:     name,
+		Comment:  comment,
+	})
+	if err != nil {
+		return fmt.Errorf("comment on attribute %q of class %d: %w", name, classOID, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("column %q does not exist", name)
 	}
 	return nil
 }
@@ -257,6 +274,7 @@ type CodegenColumn struct {
 	Name    string
 	TypeOID int64
 	NotNull bool
+	Comment string
 }
 
 func (c *Catalog) ClassCodegenColumns(classOID int64) ([]CodegenColumn, error) {
@@ -270,6 +288,7 @@ func (c *Catalog) ClassCodegenColumns(classOID int64) ([]CodegenColumn, error) {
 			Name:    r.ColumnName,
 			TypeOID: r.TypeOid,
 			NotNull: r.NotNull != 0,
+			Comment: r.Comment,
 		})
 	}
 	return out, nil

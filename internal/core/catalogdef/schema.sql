@@ -1,7 +1,9 @@
 -- sql_namespace: schemas / namespaces
+--   comment: what COMMENT ON SCHEMA says about it
 CREATE TABLE sql_namespace (
     oid     INTEGER PRIMARY KEY AUTOINCREMENT,
-    name    TEXT NOT NULL UNIQUE
+    name    TEXT NOT NULL UNIQUE,
+    comment TEXT NOT NULL DEFAULT ''
 );
 
 -- sql_dialect: registered SQL dialects (postgresql, sqlite, mysql, ...).
@@ -118,12 +120,18 @@ CREATE TABLE sql_type_affinity (
 );
 
 -- sql_class: relations (tables, views, indexes).
---   kind: 'r' = table, 'v' = view, 'i' = index, 'c' = composite type, 'f' = foreign
+--   kind:    'r' = table, 'v' = view or a table created from a query,
+--            'i' = index, 'c' = composite type, 'f' = foreign
+--   builtin: the dialect comes with it, as with a system view, rather than
+--            the schema declaring it.
+--   comment: what the schema says about it, in COMMENT ON TABLE or inline
 CREATE TABLE sql_class (
     oid           INTEGER PRIMARY KEY AUTOINCREMENT,
     namespace_oid INTEGER NOT NULL REFERENCES sql_namespace(oid),
     name          TEXT NOT NULL,
     kind          TEXT NOT NULL DEFAULT 'r',
+    builtin       INTEGER NOT NULL DEFAULT 0,
+    comment       TEXT NOT NULL DEFAULT '',
     UNIQUE(namespace_oid, name)
 );
 
@@ -141,6 +149,8 @@ CREATE TABLE sql_class (
 --                    from the relation's model, like the column an sqlite
 --                    fts5 table names after itself.
 --   source_oid:      the table column a view's column selects, or 0.
+--   comment:         what the schema says about it, in COMMENT ON COLUMN or
+--                    inline.
 CREATE TABLE sql_attribute (
     oid            INTEGER PRIMARY KEY AUTOINCREMENT,
     class_oid      INTEGER NOT NULL REFERENCES sql_class(oid),
@@ -155,6 +165,7 @@ CREATE TABLE sql_attribute (
     is_unique      INTEGER NOT NULL DEFAULT 0,
     hidden         INTEGER NOT NULL DEFAULT 0,
     source_oid     INTEGER NOT NULL DEFAULT 0,
+    comment        TEXT NOT NULL DEFAULT '',
     UNIQUE(class_oid, name),
     UNIQUE(class_oid, num)
 );

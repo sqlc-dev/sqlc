@@ -983,6 +983,7 @@ func (c *cc) convertCreateQuery(n *chast.CreateQuery) ast.Node {
 				Name: identifier(n.Table),
 			},
 			IfNotExists: n.IfNotExists,
+			Comment:     n.Comment,
 		}
 
 		if n.Database != "" {
@@ -1376,6 +1377,18 @@ func (c *cc) convertAlterQuery(n *chast.AlterQuery) ast.Node {
 					Def:     c.convertColumnDeclaration(cmd.Column),
 				})
 			}
+		case chast.AlterModifyComment:
+			alt.Cmds.Items = append(alt.Cmds.Items, &ast.AlterTableCmd{
+				Subtype: ast.AT_SetComment,
+				Comment: &cmd.Comment,
+			})
+		case chast.AlterCommentColumn:
+			alt.Cmds.Items = append(alt.Cmds.Items, &ast.AlterTableCmd{
+				Name:      &cmd.ColumnName,
+				Subtype:   ast.AT_SetColumnComment,
+				Comment:   &cmd.Comment,
+				MissingOk: cmd.IfExists,
+			})
 		case chast.AlterRenameColumn:
 			oldName := cmd.ColumnName
 			newName := cmd.NewName

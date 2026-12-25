@@ -13,3 +13,9 @@ type Venue struct {
 	Name string
 	City sql.NullString
 }
+
+type VenueName struct {
+	ID   int64
+	Name string
+	City sql.NullString
+}

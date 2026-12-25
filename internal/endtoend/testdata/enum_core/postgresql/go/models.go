@@ -231,6 +231,12 @@ type Account struct {
 	Other []Mood
 }
 
+type AccountRole struct {
+	ID    int32
+	Role  UserRole
+	Moods []Feeling
+}
+
 type Leftover struct {
 	ID int32
 }

@@ -26,7 +26,7 @@ func coreResultCatalog(c *core.Catalog, enums columnEnums) (*catalog.Catalog, er
 		return nil, err
 	}
 	for _, ns := range namespaces {
-		schema := &catalog.Schema{Name: ns.Name}
+		schema := &catalog.Schema{Name: ns.Name, Comment: ns.Comment}
 		types, err := c.DeclaredTypes(ns.OID)
 		if err != nil {
 			return nil, err
@@ -47,16 +47,23 @@ func coreResultCatalog(c *core.Catalog, enums columnEnums) (*catalog.Catalog, er
 		} else {
 			schema.Types = append(schema.Types, declared...)
 		}
-		tables, err := c.TablesInNamespace(ns.OID)
+		classes, err := c.ClassesInNamespace(ns.OID)
 		if err != nil {
 			return nil, err
 		}
-		for _, table := range tables {
+		for _, table := range classes {
+			// Nobody asked for a model of each of the dialect's system views.
+			if table.Builtin && table.Kind == "v" {
+				continue
+			}
 			cols, err := c.ClassCodegenColumns(table.OID)
 			if err != nil {
 				return nil, err
 			}
-			t := &catalog.Table{Rel: &ast.TableName{Schema: ns.Name, Name: table.Name}}
+			t := &catalog.Table{
+				Rel:     &ast.TableName{Schema: ns.Name, Name: table.Name},
+				Comment: table.Comment,
+			}
 			for _, col := range cols {
 				// Codegen reads a data type and an array flag, and renders
 				// a "[]" per dimension, so an array of arrays of integers
@@ -77,6 +84,7 @@ func coreResultCatalog(c *core.Catalog, enums columnEnums) (*catalog.Catalog, er
 					// way a query's result column does, from the column's
 					// constraint.
 					TypeExpr: expr.WithNullable(!col.NotNull),
+					Comment:  col.Comment,
 				}
 				if enum, ok := enums.of(ns.Name, table.Name, col.Name); ok {
 					column.Type = ast.TypeName{Name: enum.name}

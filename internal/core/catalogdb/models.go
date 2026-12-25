@@ -22,6 +22,7 @@ type SqlAttribute struct {
 	IsUnique      int64
 	Hidden        int64
 	SourceOid     int64
+	Comment       string
 }
 
 type SqlCast struct {
@@ -37,6 +38,8 @@ type SqlClass struct {
 	NamespaceOid int64
 	Name         string
 	Kind         string
+	Builtin      int64
+	Comment      string
 }
 
 type SqlConstraint struct {
@@ -59,8 +62,9 @@ type SqlDialectFlag struct {
 }
 
 type SqlNamespace struct {
-	Oid  int64
-	Name string
+	Oid     int64
+	Name    string
+	Comment string
 }
 
 type SqlOperator struct {

@@ -19,4 +19,4 @@ CREATE TABLE leftover_lists (id integer NOT NULL, kinds leftover[]);
 DROP TYPE leftover CASCADE;
 DROP TYPE IF EXISTS never_there;
 
-CREATE VIEW moods AS SELECT id, feeling, size FROM people;
+CREATE VIEW feelings AS SELECT id, feeling, size FROM people;

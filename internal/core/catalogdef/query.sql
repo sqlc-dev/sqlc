@@ -17,7 +17,10 @@ ORDER BY name = sqlc.arg(name) DESC, oid
 LIMIT 1;
 
 -- name: ListNamespaces :many
-SELECT oid, name FROM sql_namespace ORDER BY oid;
+SELECT oid, name, comment FROM sql_namespace ORDER BY oid;
+
+-- name: SetNamespaceComment :exec
+UPDATE sql_namespace SET comment = ? WHERE oid = ?;
 
 -- ============================== sql_dialect ============================
 
@@ -203,7 +206,11 @@ WHERE dialect_oid = ? ORDER BY ord;
 -- =============================== sql_class =============================
 
 -- name: CreateClass :execlastid
-INSERT INTO sql_class (namespace_oid, name, kind) VALUES (?, ?, ?);
+INSERT INTO sql_class (namespace_oid, name, kind, builtin, comment)
+VALUES (?, ?, ?, ?, ?);
+
+-- name: SetClassComment :exec
+UPDATE sql_class SET comment = ? WHERE oid = ?;
 
 -- name: ClassOID :one
 SELECT oid FROM sql_class WHERE namespace_oid = ? AND name = ?;
@@ -211,13 +218,8 @@ SELECT oid FROM sql_class WHERE namespace_oid = ? AND name = ?;
 -- name: ClassOIDByName :one
 SELECT oid FROM sql_class WHERE name = ? LIMIT 1;
 
--- name: ListTablesInNamespace :many
-SELECT oid, name FROM sql_class
-WHERE namespace_oid = ? AND kind = 'r'
-ORDER BY oid;
-
 -- name: ListClassesInNamespace :many
-SELECT oid, name, kind FROM sql_class
+SELECT oid, name, kind, builtin, comment FROM sql_class
 WHERE namespace_oid = ?
 ORDER BY oid;
 
@@ -232,8 +234,9 @@ UPDATE sql_class SET name = sqlc.arg(new_name) WHERE oid = sqlc.arg(oid);
 -- name: CreateAttribute :exec
 INSERT INTO sql_attribute (
     class_oid, name, type_oid, not_null, has_default, num,
-    decl_type, auto_increment, is_primary_key, is_unique, hidden, source_oid
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    decl_type, auto_increment, is_primary_key, is_unique, hidden, source_oid,
+    comment
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: SetAttributePrimaryKey :exec
 UPDATE sql_attribute SET is_primary_key = 1, not_null = 1
@@ -259,6 +262,10 @@ WHERE class_oid = sqlc.arg(class_oid) AND name = sqlc.arg(name);
 
 -- name: SetAttributeNotNull :exec
 UPDATE sql_attribute SET not_null = sqlc.arg(not_null)
+WHERE class_oid = sqlc.arg(class_oid) AND name = sqlc.arg(name);
+
+-- name: SetAttributeComment :execrows
+UPDATE sql_attribute SET comment = sqlc.arg(comment)
 WHERE class_oid = sqlc.arg(class_oid) AND name = sqlc.arg(name);
 
 -- name: MaxAttributeNum :one
@@ -288,7 +295,7 @@ WHERE class_oid = ?
 ORDER BY num;
 
 -- name: ListClassColumns :many
-SELECT a.name AS column_name, a.type_oid, a.not_null
+SELECT a.name AS column_name, a.type_oid, a.not_null, a.comment
 FROM sql_attribute a
 JOIN sql_type t ON t.oid = a.type_oid
 WHERE a.class_oid = ? AND a.hidden = 0
