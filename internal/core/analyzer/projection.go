@@ -20,9 +20,29 @@ func (a *analyzer) projectTarget(rt *ast.ResTarget) error {
 		}
 	}
 
-	t, err := a.typeExpr(rt.Val)
-	if err != nil {
-		return err
+	var t exprType
+	var err error
+	typed := false
+	if a.cat.ExpandsUnnest() {
+		if fc, ok := rt.Val.(*ast.FuncCall); ok {
+			expanded, ut, uerr := a.projectUnnest(fc)
+			if uerr != nil {
+				return uerr
+			}
+			if expanded {
+				return nil
+			}
+			if ut != nil {
+				t = *ut
+				typed = true
+			}
+		}
+	}
+	if !typed {
+		t, err = a.typeExpr(rt.Val)
+		if err != nil {
+			return err
+		}
 	}
 	// A placeholder selected directly is named by its alias and, when nothing
 	// constrains it, typed as the dialect types such a placeholder.
@@ -174,4 +194,49 @@ func (a *analyzer) emitStar(rt *ast.ResTarget, fields []string) {
 		}
 	}
 	a.recordStar(star)
+}
+
+func (a *analyzer) projectUnnest(fc *ast.FuncCall) (bool, *exprType, error) {
+	input, depth, ok := parseUnnestArgs(fc)
+	if !ok {
+		return false, nil, nil
+	}
+	t, err := a.typeExpr(input)
+	if err != nil {
+		return false, nil, err
+	}
+	elem, rem, peeled := unnestPeelArrays(a.exprOf(t), depth)
+	if rem != 0 && isNamedStruct(elem) {
+		a.emitStructFields(elem, rem)
+		return true, nil, nil
+	}
+	if peeled > 0 {
+		res := a.lookupType(elem)
+		res.nullable = true
+		return false, &res, nil
+	}
+	return false, &exprType{nullable: true}, nil
+}
+
+func (a *analyzer) emitStructFields(s *core.TypeExpr, depth int64) {
+	nextDepth := depth
+	if nextDepth > 0 {
+		nextDepth--
+	}
+	for _, arg := range s.Args {
+		if nextDepth != 0 && isNamedStruct(arg.Type) {
+			a.emitStructFields(arg.Type, nextDepth)
+			continue
+		}
+		ft := a.lookupType(arg.Type)
+		ft.nullable = true
+		col := core.Column{
+			Name:    arg.Label,
+			TypeOID: ft.typeOID,
+			NotNull: !ft.nullable,
+		}
+		col.DataType, col.IsArray = a.typeNameOf(ft)
+		col.Type = a.typeExprOf(ft)
+		a.columns = append(a.columns, col)
+	}
 }
