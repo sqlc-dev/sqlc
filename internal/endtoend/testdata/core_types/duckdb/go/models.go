@@ -56,6 +56,48 @@ func (ns NullMood) Value() (driver.Value, error) {
 	return string(ns.Mood), nil
 }
 
+type ThingsKind string
+
+const (
+	ThingsKindA ThingsKind = "a"
+	ThingsKindB ThingsKind = "b"
+)
+
+func (e *ThingsKind) Scan(src any) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ThingsKind(s)
+	case string:
+		*e = ThingsKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ThingsKind: %T", src)
+	}
+	return nil
+}
+
+type NullThingsKind struct {
+	ThingsKind ThingsKind
+	Valid      bool // Valid is true if ThingsKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullThingsKind) Scan(value any) error {
+	if value == nil {
+		ns.ThingsKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ThingsKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullThingsKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ThingsKind), nil
+}
+
 type Thing struct {
 	ID     int32
 	Ints   duckdb.Composite[[]int32]
@@ -65,9 +107,9 @@ type Thing struct {
 	Either any
 	Price  *duckdb.Decimal
 	Title  sql.NullString
-	Kind   any
-	M      any
-	Mm     any
+	Kind   NullThingsKind
+	M      NullMood
+	Mm     NullMood
 	Big    *big.Int
 	Ubig   *big.Int
 	Data   []byte

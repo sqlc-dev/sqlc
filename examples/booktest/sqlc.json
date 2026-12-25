@@ -46,6 +46,13 @@
       "rules": [
         "sqlc/db-prepare"
       ]
+    },
+    {
+      "name": "booktest",
+      "path": "duckdb",
+      "schema": "duckdb/schema.sql",
+      "queries": "duckdb/query.sql",
+      "engine": "duckdb"
     }
   ]
 }

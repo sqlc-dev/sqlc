@@ -667,7 +667,8 @@ and details settled on the way:
   declares one. What the compiler has to know about a dialect is there too,
   so that nothing past the parser asks which engine it is working for:
   `identifier_quote` and `unquoted_identifier_case`, how an identifier is
-  quoted and when it has to be. What is said of one type or function stands
+  quoted and when it has to be, and `drop_type_cascade`, what goes along
+  with a type a schema drops. What is said of one type or function stands
   with it: `"enum": true` in `types.jsonl` marks a type a column lists its
   values in, and `output_for` in `functions.jsonl` names the type a function
   converts to a form clients can read, which a star's columns of it go

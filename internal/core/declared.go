@@ -224,7 +224,8 @@ func (c *Catalog) updateType(t TypeInfo) error {
 // DropType removes a type along with what depends on it, which is the columns,
 // fields and functions that have it. PostgreSQL refuses to drop a type that
 // something depends on unless the statement says CASCADE, so a schema that
-// drops one that is in use has asked for this.
+// drops one that is in use has asked for this. DuckDB is the same, except that
+// it drops the whole table a column is in.
 func (c *Catalog) DropType(oid int64) error {
 	ctx := context.Background()
 	arg := nullInt64(oid)
@@ -235,6 +236,17 @@ func (c *Catalog) DropType(oid int64) error {
 	for _, instance := range instances {
 		if err := c.DropType(instance); err != nil {
 			return err
+		}
+	}
+	if flag, _ := c.DialectFlag(c.dialectOID, FlagDropTypeCascade); flag == "table" {
+		tables, err := c.q.TablesUsingType(ctx, oid)
+		if err != nil {
+			return fmt.Errorf("tables using type oid %d: %w", oid, err)
+		}
+		for _, table := range tables {
+			if err := c.DropClass(table); err != nil {
+				return err
+			}
 		}
 	}
 	for _, del := range []func() error{
