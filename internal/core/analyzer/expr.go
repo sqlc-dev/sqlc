@@ -884,6 +884,14 @@ func (a *analyzer) typeFuncCall(f *ast.FuncCall) (exprType, error) {
 		anyNullable = anyNullable || t.nullable
 	}
 
+	if name == "struct_extract" || name == "unnest" {
+		if dialect, err := a.cat.DialectOID("duckdb"); err == nil && dialect == a.cat.SeededDialectOID() {
+			if result, ok := a.duckDBFunctionResult(name, args, argTypes); ok {
+				return result, nil
+			}
+		}
+	}
+
 	overloads, err := a.cat.FindProcs(name, nil)
 	if err != nil {
 		return exprType{}, err
@@ -927,6 +935,52 @@ func (a *analyzer) typeFuncCall(f *ast.FuncCall) (exprType, error) {
 		ret.nullable = true
 	}
 	return ret, nil
+}
+
+func (a *analyzer) duckDBFunctionResult(name string, args []ast.Node, argTypes []exprType) (exprType, bool) {
+	switch {
+	case name == "unnest" && len(args) == 1:
+		// A nonrecursive unnest of a list yields its element type. Optional
+		// arguments may change the result shape.
+		if element := a.exprOf(argTypes[0]).Element(); element != nil {
+			result := a.lookupType(element)
+			result.nullable = true
+			return result, true
+		}
+	case name == "struct_extract" && len(args) == 2:
+		key, ok := args[1].(*ast.A_Const)
+		if !ok {
+			break
+		}
+		field, ok := key.Val.(*ast.String)
+		if !ok {
+			break
+		}
+		record := a.exprOf(argTypes[0])
+		if record == nil || record.Name != "struct" {
+			break
+		}
+		fieldName := duckDBStructFieldName(field.Str)
+		for _, arg := range record.Args {
+			if arg.Label != "" && arg.Type != nil && duckDBStructFieldName(arg.Label) == fieldName {
+				result := a.lookupType(arg.Type)
+				// A nonnull struct can still contain a NULL field.
+				result.nullable = true
+				return result, true
+			}
+		}
+	}
+	return exprType{}, false
+}
+
+// DuckDB folds ASCII letters only, including in quoted field names.
+func duckDBStructFieldName(name string) string {
+	return strings.Map(func(r rune) rune {
+		if 'A' <= r && r <= 'Z' {
+			return r + ('a' - 'A')
+		}
+		return r
+	}, name)
 }
 
 // returnTemplate fills a seed's return template — Decimal(18, $2) — from

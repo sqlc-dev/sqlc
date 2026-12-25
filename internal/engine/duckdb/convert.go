@@ -7,6 +7,7 @@ import (
 
 	dw "github.com/sqlc-dev/darkwing/ast"
 
+	"github.com/sqlc-dev/sqlc/internal/core"
 	"github.com/sqlc-dev/sqlc/internal/sql/ast"
 )
 
@@ -859,7 +860,11 @@ func renderTypeExpression(t *dw.TypeExpression) string {
 		case *dw.TypeExpression:
 			part = renderTypeExpression(a)
 			if a.Alias != "" {
-				part = identifier(a.Alias) + ": " + part
+				label := identifier(a.Alias)
+				if name == "struct" {
+					label = a.Alias
+				}
+				part = core.FormatTypeLabel(label) + part
 			}
 		case *dw.ConstantExpression:
 			switch {

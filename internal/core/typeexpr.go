@@ -114,9 +114,9 @@ func (t *TypeExpr) Key() string {
 
 // ParseTypeExpr reads a type spelled the way every dialect spells one, as a
 // name optionally applied to a parenthesised, comma-separated argument list
-// whose entries may be labelled (`lat Float64` in a tuple, `'a' = 1` in an
-// enum). A Nullable(T) wrapper becomes T with Nullable set, and a trailing
-// [] becomes an array of the element.
+// whose entries may be labelled (`lat Float64` in a tuple, `"full name": varchar`
+// in a struct, `'a' = 1` in an enum). A Nullable(T) wrapper becomes T with
+// Nullable set, and a trailing [] becomes an array of the element.
 func ParseTypeExpr(s string) *TypeExpr {
 	s = strings.TrimSpace(s)
 	if element, ok := strings.CutSuffix(s, ArraySuffix); ok {
@@ -138,6 +138,15 @@ func ParseTypeExpr(s string) *TypeExpr {
 
 func parseTypeArg(a string) TypeArg {
 	a = strings.TrimSpace(a)
+	if strings.HasPrefix(a, `"`) {
+		if lit, err := strconv.QuotedPrefix(a); err == nil {
+			if rest, ok := strings.CutPrefix(strings.TrimSpace(a[len(lit):]), ":"); ok {
+				arg := parseTypeArg(rest)
+				arg.Label, _ = strconv.Unquote(lit)
+				return arg
+			}
+		}
+	}
 	if strings.HasPrefix(a, "'") {
 		end := quotedEnd(a)
 		lit := strings.ReplaceAll(strings.ReplaceAll(a[1:end-1], `\'`, `'`), `''`, `'`)
@@ -171,6 +180,15 @@ func parseTypeArg(a string) TypeArg {
 		return TypeArg{Label: a[:i], Type: ParseTypeExpr(a[i+1:])}
 	}
 	return TypeArg{Type: ParseTypeExpr(a)}
+}
+
+// FormatTypeLabel writes a field label and its separator in a type expression.
+// Quoting keeps the label separate from the type expression's delimiters.
+func FormatTypeLabel(label string) string {
+	if strings.TrimSpace(label) != label || strings.ContainsAny(label, " ,:()'\"`\\") {
+		label = strconv.Quote(label)
+	}
+	return label + ": "
 }
 
 // quotedEnd returns the index just past the single-quoted literal starting
@@ -299,8 +317,7 @@ func (t *TypeExpr) String() string {
 				b.WriteString(", ")
 			}
 			if a.Label != "" {
-				b.WriteString(a.Label)
-				b.WriteString(": ")
+				b.WriteString(FormatTypeLabel(a.Label))
 			}
 			switch {
 			case a.Type != nil:
