@@ -265,8 +265,9 @@ const createProc = `-- name: CreateProc :execlastid
 
 INSERT INTO sql_proc
     (namespace_oid, dialect_oid, name, kind,
-     return_type_oid, return_set, return_nullable, return_template, strict, variadic_kind)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     return_type_oid, return_set, return_nullable, return_template, strict, variadic_kind,
+     output_for)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateProcParams struct {
@@ -280,6 +281,7 @@ type CreateProcParams struct {
 	ReturnTemplate string
 	Strict         int64
 	VariadicKind   string
+	OutputFor      string
 }
 
 // =============================== sql_proc ==============================
@@ -295,6 +297,7 @@ func (q *Queries) CreateProc(ctx context.Context, arg CreateProcParams) (int64, 
 		arg.ReturnTemplate,
 		arg.Strict,
 		arg.VariadicKind,
+		arg.OutputFor,
 	)
 	if err != nil {
 		return 0, err
@@ -623,6 +626,35 @@ func (q *Queries) DialectOID(ctx context.Context, name string) (int64, error) {
 	return oid, err
 }
 
+const enumFamilies = `-- name: EnumFamilies :many
+SELECT name FROM sql_type
+WHERE family_oid IS NULL AND typtype = 'f'
+ORDER BY oid
+`
+
+func (q *Queries) EnumFamilies(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, enumFamilies)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const findCast = `-- name: FindCast :one
 SELECT source_type_oid, target_type_oid, proc_oid, context, dialect_oid
 FROM sql_cast
@@ -893,6 +925,40 @@ func (q *Queries) ListNamespaces(ctx context.Context) ([]SqlNamespace, error) {
 	for rows.Next() {
 		var i SqlNamespace
 		if err := rows.Scan(&i.Oid, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOutputFunctions = `-- name: ListOutputFunctions :many
+SELECT name, output_for FROM sql_proc
+WHERE output_for <> ''
+ORDER BY oid
+`
+
+type ListOutputFunctionsRow struct {
+	Name      string
+	OutputFor string
+}
+
+func (q *Queries) ListOutputFunctions(ctx context.Context) ([]ListOutputFunctionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOutputFunctions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOutputFunctionsRow
+	for rows.Next() {
+		var i ListOutputFunctionsRow
+		if err := rows.Scan(&i.Name, &i.OutputFor); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

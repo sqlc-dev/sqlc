@@ -111,6 +111,15 @@ type Settings struct {
 	// DuckDB's main. A type in it is reported unqualified.
 	DefaultSchema string `json:"default_schema,omitempty"`
 
+	// IdentifierQuote is the character that quotes an identifier. Unset, it
+	// is the standard's double quote.
+	IdentifierQuote string `json:"identifier_quote,omitempty"`
+
+	// UnquotedIdentifierCase is the case an unquoted identifier is folded to,
+	// which is "lower" for PostgreSQL. A name that isn't in it is quoted.
+	// Unset, an identifier keeps the case it is written in.
+	UnquotedIdentifierCase string `json:"unquoted_identifier_case,omitempty"`
+
 	// Rewrites are what the dialect does to a type before storing it, in
 	// order: the first whose pattern matches applies. A pattern's $1, $2
 	// bind whatever stands there, the template is what the match becomes,
@@ -166,6 +175,10 @@ type Type struct {
 	// before it: MySQL's bigint unsigned is a type of its own that
 	// resolves as a bigint where nothing takes it as itself.
 	Base string `json:"base,omitempty"`
+	// Enum marks a type a column lists its values in, as MySQL's
+	// ENUM('a', 'b') does. Codegen gets an enum for each such column, named
+	// after it.
+	Enum bool `json:"enum,omitempty"`
 }
 
 // Operator is a single operator overload.
@@ -198,6 +211,10 @@ type Function struct {
 	// NeverNull marks a result that is never NULL even when an argument
 	// is, in a dialect that propagates nullability.
 	NeverNull bool `json:"never_null,omitempty"`
+	// OutputFor names a type whose stored form clients can't read and that
+	// this function converts to one they can, as SQLite's json does jsonb. A
+	// column of the type goes through it when a star is expanded.
+	OutputFor string `json:"output_for,omitempty"`
 }
 
 // Relation is a table or view the dialect ships with, such as one of
@@ -311,7 +328,7 @@ func apply(cat *core.Catalog, fsys fs.FS, settings Settings) error {
 	}
 	// Every dialect has arrays, whether or not its list names the family,
 	// and a lookup of one against the cached catalog cannot add it then.
-	if _, err := b.createType(core.ArrayTypeName, "A", 0); err != nil {
+	if _, err := b.createType(Type{Name: core.ArrayTypeName, Category: "A"}, 0); err != nil {
 		return err
 	}
 	if err := b.consts(); err != nil {
@@ -545,7 +562,7 @@ func (b *builder) addType(t Type) error {
 		}
 		baseOID = oid
 	}
-	oid, err := b.createType(t.Name, t.Category, baseOID)
+	oid, err := b.createType(t, baseOID)
 	if err != nil {
 		return fmt.Errorf("type %q: %w", t.Name, err)
 	}
@@ -585,15 +602,19 @@ func (b *builder) addAlias(name string, typeOID int64, category string) error {
 	return nil
 }
 
-func (b *builder) createType(name, category string, baseOID int64) (int64, error) {
-	key := strings.ToLower(name)
+func (b *builder) createType(t Type, baseOID int64) (int64, error) {
+	key := strings.ToLower(t.Name)
 	if oid, ok := b.oids[key]; ok {
 		return oid, nil
 	}
+	typtype := "b"
+	if t.Enum {
+		typtype = core.TyptypeEnumFamily
+	}
 	oid, err := b.cat.CreateTypeSpec(core.TypeSpec{
 		Name:       key,
-		Typtype:    "b",
-		Category:   category,
+		Typtype:    typtype,
+		Category:   t.Category,
 		BaseOID:    baseOID,
 		DialectOID: b.dialectOID,
 	})
@@ -601,7 +622,7 @@ func (b *builder) createType(name, category string, baseOID int64) (int64, error
 		return 0, err
 	}
 	b.oids[key] = oid
-	b.categories = append(b.categories, categorized{name: key, category: category})
+	b.categories = append(b.categories, categorized{name: key, category: t.Category})
 	return oid, nil
 }
 
@@ -629,6 +650,20 @@ func (b *builder) consts() error {
 		if err := b.cat.SetConstType(b.dialectOID, kind, name); err != nil {
 			return err
 		}
+	}
+	if b.settings.IdentifierQuote != "" {
+		if err := b.cat.SetDialectFlag(b.dialectOID, core.FlagIdentifierQuote, b.settings.IdentifierQuote); err != nil {
+			return err
+		}
+	}
+	switch folded := b.settings.UnquotedIdentifierCase; folded {
+	case "":
+	case "lower":
+		if err := b.cat.SetDialectFlag(b.dialectOID, core.FlagUnquotedIdentifierCase, folded); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("seed %s: unquoted_identifier_case is %q, want lower", b.settings.Dialect, folded)
 	}
 	if b.settings.DefaultSchema != "" {
 		if err := b.cat.SetDialectFlag(b.dialectOID, core.FlagDefaultSchema, strings.ToLower(b.settings.DefaultSchema)); err != nil {
@@ -870,6 +905,7 @@ func (b *builder) addFunction(fn Function) error {
 		ReturnNullable: fn.Nullable,
 		NeverNull:      fn.NeverNull,
 		ReturnTemplate: template,
+		OutputFor:      fn.OutputFor,
 		Args:           args,
 	})
 	if err != nil {

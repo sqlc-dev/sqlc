@@ -63,7 +63,7 @@ func (c *Compiler) parseQueryCore(raw *ast.RawStmt, src string, pre *preprocess.
 		}
 		for _, col := range res.Columns {
 			column := coreColumn(col)
-			c.inlineEnums.apply(column, col.Source)
+			c.columnEnums.apply(column, col.Source)
 			cols = append(cols, column)
 		}
 		placeholders, err := placeholderNames(raw)
@@ -72,10 +72,14 @@ func (c *Compiler) parseQueryCore(raw *ast.RawStmt, src string, pre *preprocess.
 		}
 		for _, p := range res.Parameters {
 			column := coreParamColumn(p, namedParams)
-			c.inlineEnums.apply(column, p.Source)
+			c.columnEnums.apply(column, p.Source)
 			params = append(params, Parameter{Number: p.Number, Column: column, Name: placeholders[p.Number]})
 		}
-		expanded, err = source.Mutate(rawSQL, c.expandCore(raw, res.Stars))
+		edits, err := c.expandCore(raw, res.Stars)
+		if err != nil {
+			return nil, err
+		}
+		expanded, err = source.Mutate(rawSQL, edits)
 		if err != nil {
 			return nil, err
 		}

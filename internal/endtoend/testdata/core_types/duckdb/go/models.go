@@ -6,11 +6,55 @@ package querytest
 
 import (
 	"database/sql"
+	"database/sql/driver"
+	"fmt"
 	"math/big"
 
 	"github.com/duckdb/duckdb-go/v2"
 	"github.com/google/uuid"
 )
+
+type Mood string
+
+const (
+	MoodSad Mood = "sad"
+	MoodOk  Mood = "ok"
+)
+
+func (e *Mood) Scan(src any) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = Mood(s)
+	case string:
+		*e = Mood(s)
+	default:
+		return fmt.Errorf("unsupported scan type for Mood: %T", src)
+	}
+	return nil
+}
+
+type NullMood struct {
+	Mood  Mood
+	Valid bool // Valid is true if Mood is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullMood) Scan(value any) error {
+	if value == nil {
+		ns.Mood, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.Mood.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullMood) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.Mood), nil
+}
 
 type Thing struct {
 	ID     int32

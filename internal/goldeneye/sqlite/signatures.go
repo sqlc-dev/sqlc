@@ -69,6 +69,12 @@ var realResults = map[string]bool{
 	"unixepoch": true,
 }
 
+// outputFor names the type a function converts from SQLite's internal format
+// to one clients can read, which SQLite documents rather than reports.
+var outputFor = map[string]string{
+	"json": "jsonb",
+}
+
 // omitted are functions the dialect leaves out: ones that exist for their
 // side effect and return nothing a query can use, and ones an extension
 // uses to pass pointers to itself.

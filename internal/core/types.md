@@ -664,7 +664,14 @@ and details settled on the way:
   argument positions that are identifiers rather than types, kept as dialect
   flags; and `affinity`, SQLite's ordered rule for a family the seed does
   not list, loaded into `sql_type_affinity` and asked when a schema
-  declares one. A result that depends on an argument's value is a template
+  declares one. What the compiler has to know about a dialect is there too,
+  so that nothing past the parser asks which engine it is working for:
+  `identifier_quote` and `unquoted_identifier_case`, how an identifier is
+  quoted and when it has to be. What is said of one type or function stands
+  with it: `"enum": true` in `types.jsonl` marks a type a column lists its
+  values in, and `output_for` in `functions.jsonl` names the type a function
+  converts to a form clients can read, which a star's columns of it go
+  through. A result that depends on an argument's value is a template
   in `functions.jsonl` — `"returns": "Decimal(18, $2)"` — kept on
   `sql_proc.return_template` and filled in from the call's literals. What
   is genuinely about parsing stays in the engine's converter: ClickHouse

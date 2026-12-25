@@ -33,7 +33,9 @@ CREATE TABLE sql_dialect_flag (
 -- generated code is named after, and matches whatever the case.
 --
 --   typtype:       'b'ase | 'c'omposite | 'd'omain | 'e'num | 'p'seudo | 'r'ange |
---                  'u'ndeclared: a name the schema used before declaring it
+--                  'u'ndeclared: a name the schema used before declaring it |
+--                  enum 'f'amily: a type a column lists its values in, as
+--                  MySQL's enum('a', 'b')
 --   category:      'N'umeric | 'S'tring | 'B'oolean | 'D'atetime | 'A'rray |
 --                  'C'omposite | 'E'num | 'U'serdef | 'X'unknown
 --   preferred:     tie-breaker for implicit cast resolution within a category
@@ -175,6 +177,10 @@ CREATE TABLE sql_constraint (
 --   return_template: the result as an expression over the call's arguments,
 --                    when it depends on their values: Decimal(18, $2) for
 --                    toDecimal64(x, s). Empty for a result the type says.
+--   output_for: the type whose stored form clients can't read and that this
+--               function converts, as SQLite's json does jsonb: what
+--               PostgreSQL calls a type's output function. A name, since a
+--               dialect need not list the type. Empty for most.
 CREATE TABLE sql_proc (
     oid             INTEGER PRIMARY KEY AUTOINCREMENT,
     namespace_oid   INTEGER REFERENCES sql_namespace(oid),
@@ -186,7 +192,8 @@ CREATE TABLE sql_proc (
     return_nullable INTEGER NOT NULL DEFAULT 1,
     return_template TEXT NOT NULL DEFAULT '',
     strict          INTEGER NOT NULL DEFAULT 0,
-    variadic_kind   TEXT NOT NULL DEFAULT 'n'
+    variadic_kind   TEXT NOT NULL DEFAULT 'n',
+    output_for      TEXT NOT NULL DEFAULT ''
 );
 
 -- sql_proc_arg: ordered argument list for a proc.

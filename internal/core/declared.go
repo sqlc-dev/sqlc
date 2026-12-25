@@ -13,6 +13,10 @@ import (
 // dialect nor, so far, the schema has declared.
 const typtypeUndeclared = "u"
 
+// TyptypeEnumFamily marks a type of the dialect's that a column lists its
+// values in, as MySQL's enum('a', 'b').
+const TyptypeEnumFamily = "f"
+
 // DeclaredType is an enum or a composite type a schema declared.
 type DeclaredType struct {
 	Name    string
@@ -40,6 +44,16 @@ func (c *Catalog) DeclaredTypes(namespaceOID int64) ([]DeclaredType, error) {
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+// EnumFamilies names the dialect's types that a column lists its values in,
+// such as MySQL's enum and set.
+func (c *Catalog) EnumFamilies() ([]string, error) {
+	names, err := c.q.EnumFamilies(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("enum families: %w", err)
+	}
+	return names, nil
 }
 
 // declaredType finds the row of a type a schema may have declared.
