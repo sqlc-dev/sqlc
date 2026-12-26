@@ -22,6 +22,8 @@ func Apply(cat *core.Catalog, n ast.Node) error {
 			}
 		}
 		return nil
+	case *ast.CreateSchemaStmt:
+		return applyCreateSchema(cat, v)
 	case *ast.CreateTableStmt:
 		return applyCreateTable(cat, v)
 	case *ast.DropTableStmt:
@@ -155,6 +157,40 @@ func listStrings(l *ast.List) []string {
 		}
 	}
 	return out
+}
+
+func applyCreateSchema(cat *core.Catalog, stmt *ast.CreateSchemaStmt) error {
+	schema := ""
+	if stmt.Name != nil {
+		schema = *stmt.Name
+	}
+	if _, err := resolveOrCreateNamespace(cat, schema); err != nil {
+		return err
+	}
+	for _, item := range listItems(stmt.SchemaElts) {
+		switch el := item.(type) {
+		case *ast.CreateTableStmt:
+			if el.Name != nil && el.Name.Schema == "" && schema != "" {
+				cp := *el
+				name := *el.Name
+				name.Schema = schema
+				cp.Name = &name
+				item = &cp
+			}
+		case *ast.ViewStmt:
+			if el.View != nil && (el.View.Schemaname == nil || *el.View.Schemaname == "") && schema != "" {
+				cp := *el
+				rel := *el.View
+				rel.Schemaname = &schema
+				cp.View = &rel
+				item = &cp
+			}
+		}
+		if err := Apply(cat, item); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func applyCreateTable(cat *core.Catalog, stmt *ast.CreateTableStmt) error {
