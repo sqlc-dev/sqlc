@@ -622,8 +622,25 @@ func translate(node *nodes.Node) (ast.Node, error) {
 
 	case *nodes.Node_CreateSchemaStmt:
 		n := inner.CreateSchemaStmt
+		var elts *ast.List
+		if len(n.SchemaElts) > 0 {
+			elts = &ast.List{Items: make([]ast.Node, 0, len(n.SchemaElts))}
+			for _, elt := range n.SchemaElts {
+				translated, err := translate(elt)
+				if err == errSkip {
+					continue
+				}
+				if err != nil {
+					return nil, err
+				}
+				if translated != nil {
+					elts.Items = append(elts.Items, translated)
+				}
+			}
+		}
 		return &ast.CreateSchemaStmt{
 			Name:        makeString(n.Schemaname),
+			SchemaElts:  elts,
 			IfNotExists: n.IfNotExists,
 		}, nil
 
