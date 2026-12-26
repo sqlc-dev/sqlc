@@ -1,0 +1,139 @@
+[
+  {
+    "name": "ListItems",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "id",
+        "type": {
+          "name": "varchar"
+        },
+        "table": "transactions"
+      },
+      {
+        "name": "it",
+        "type": {
+          "name": "struct",
+          "nullable": true,
+          "args": [
+            {
+              "label": "type",
+              "type": {
+                "name": "varchar"
+              }
+            },
+            {
+              "label": "amount",
+              "type": {
+                "name": "integer"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "ListNums",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "n",
+        "type": {
+          "name": "integer",
+          "nullable": true
+        }
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "UnnestBare",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "unnest",
+        "type": {
+          "name": "integer",
+          "nullable": true
+        }
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "UnnestAlias",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "n",
+        "type": {
+          "name": "integer",
+          "nullable": true
+        }
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "UnnestSelect",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "n",
+        "type": {
+          "name": "integer",
+          "nullable": true
+        }
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "UnnestBoth",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "n",
+        "type": {
+          "name": "integer",
+          "nullable": true
+        }
+      },
+      {
+        "name": "f",
+        "type": {
+          "name": "boolean",
+          "nullable": true
+        }
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "UnnestFiltered",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "n",
+        "type": {
+          "name": "integer",
+          "nullable": true
+        }
+      }
+    ],
+    "params": [
+      {
+        "number": 1,
+        "column": {
+          "name": "id",
+          "type": {
+            "name": "varchar"
+          },
+          "table": "transactions"
+        }
+      }
+    ]
+  }
+]

@@ -380,7 +380,34 @@ ORDER BY function_name, parameter_types::VARCHAR, return_type`, &rows)
 		seenFunc[key] = true
 		funcs = append(funcs, fn)
 	}
+	// unnest is a table function. duckdb_functions() gives it no scalar
+	// return type, so the query above skips it, and FROM unnest is then an
+	// unknown function. It is seeded the way PostgreSQL seeds unnest, and
+	// nullable the way Spanner's unnest is: a list element can be NULL.
+	funcs = insertByName(funcs, dialect.Function{
+		Name:     "unnest",
+		Args:     []dialect.Arg{{Type: "anyarray"}},
+		Returns:  "anyelement",
+		Nullable: true,
+	})
 	return funcs, operators, nil
+}
+
+// insertByName inserts fn among functions of an earlier name, which is
+// where a bytewise sort of the function list puts it. A function already
+// seeded under that name is left as the database described it.
+func insertByName(funcs []dialect.Function, fn dialect.Function) []dialect.Function {
+	i := 0
+	for i < len(funcs) && funcs[i].Name < fn.Name {
+		i++
+	}
+	if i < len(funcs) && funcs[i].Name == fn.Name {
+		return funcs
+	}
+	funcs = append(funcs, dialect.Function{})
+	copy(funcs[i+1:], funcs[i:])
+	funcs[i] = fn
+	return funcs
 }
 
 // Generate reads the dialect from the CLI.
