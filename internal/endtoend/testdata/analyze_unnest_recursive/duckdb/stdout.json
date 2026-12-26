@@ -1,0 +1,244 @@
+[
+  {
+    "name": "ListItems",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "id",
+        "type": {
+          "name": "varchar"
+        },
+        "table": "transactions"
+      },
+      {
+        "name": "type",
+        "type": {
+          "name": "varchar",
+          "nullable": true
+        }
+      },
+      {
+        "name": "amount",
+        "type": {
+          "name": "integer",
+          "nullable": true
+        }
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "ListItemsCTE",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "id",
+        "type": {
+          "name": "varchar"
+        },
+        "table": "transactions"
+      },
+      {
+        "name": "type",
+        "type": {
+          "name": "varchar",
+          "nullable": true
+        }
+      },
+      {
+        "name": "amount",
+        "type": {
+          "name": "integer",
+          "nullable": true
+        }
+      }
+    ],
+    "params": [
+      {
+        "number": 1,
+        "column": {
+          "name": "",
+          "type": {
+            "name": "integer",
+            "nullable": true
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "ListNestedRecursive",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "id",
+        "type": {
+          "name": "varchar"
+        },
+        "table": "transactions"
+      },
+      {
+        "name": "a",
+        "type": {
+          "name": "integer",
+          "nullable": true
+        }
+      },
+      {
+        "name": "x",
+        "type": {
+          "name": "varchar",
+          "nullable": true
+        }
+      },
+      {
+        "name": "y",
+        "type": {
+          "name": "double",
+          "nullable": true
+        }
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "ListNestedMaxDepth",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "id",
+        "type": {
+          "name": "varchar"
+        },
+        "table": "transactions"
+      },
+      {
+        "name": "a",
+        "type": {
+          "name": "integer",
+          "nullable": true
+        }
+      },
+      {
+        "name": "inner_s",
+        "type": {
+          "name": "struct",
+          "nullable": true,
+          "args": [
+            {
+              "label": "x",
+              "type": {
+                "name": "varchar"
+              }
+            },
+            {
+              "label": "y",
+              "type": {
+                "name": "double"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "ListStructWithList",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "id",
+        "type": {
+          "name": "varchar"
+        },
+        "table": "transactions"
+      },
+      {
+        "name": "k",
+        "type": {
+          "name": "varchar",
+          "nullable": true
+        }
+      },
+      {
+        "name": "vals",
+        "type": {
+          "name": "array",
+          "nullable": true,
+          "args": [
+            {
+              "type": {
+                "name": "integer"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "UnnestStruct",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "id",
+        "type": {
+          "name": "varchar"
+        },
+        "table": "transactions"
+      },
+      {
+        "name": "a",
+        "type": {
+          "name": "integer",
+          "nullable": true
+        }
+      },
+      {
+        "name": "b",
+        "type": {
+          "name": "varchar",
+          "nullable": true
+        }
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "UnnestListMaxDepthOne",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "id",
+        "type": {
+          "name": "varchar"
+        },
+        "table": "transactions"
+      },
+      {
+        "name": "item",
+        "type": {
+          "name": "struct",
+          "nullable": true,
+          "args": [
+            {
+              "label": "type",
+              "type": {
+                "name": "varchar"
+              }
+            },
+            {
+              "label": "amount",
+              "type": {
+                "name": "integer"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "params": []
+  }
+]

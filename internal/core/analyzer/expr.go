@@ -88,6 +88,9 @@ func (a *analyzer) typeExpr(n ast.Node) (exprType, error) {
 	case *ast.CollateExpr:
 		return a.typeExpr(e.Arg)
 
+	case *ast.NamedArgExpr:
+		return a.typeExpr(e.Arg)
+
 	case *ast.IntervalExpr:
 		// A dialect with no interval type of its own leaves it untyped.
 		oid, err := a.cat.TypeOID("interval")
@@ -889,6 +892,21 @@ func (a *analyzer) typeFuncCall(f *ast.FuncCall) (exprType, error) {
 		return exprType{typeOID: oid, nullable: false}, nil
 	}
 
+	if a.cat.ExpandsUnnest() {
+		if input, depth, ok := parseUnnestArgs(f); ok {
+			t, err := a.typeExpr(input)
+			if err != nil {
+				return exprType{}, err
+			}
+			if elem, rem, peeled := unnestPeelArrays(a.exprOf(t), depth); peeled > 0 && (rem == 0 || !isNamedStruct(elem)) {
+				res := a.lookupType(elem)
+				res.nullable = true
+				return res, nil
+			}
+			return exprType{nullable: true}, nil
+		}
+	}
+
 	args := listItems(f.Args)
 	argTypes := make([]exprType, 0, len(args))
 	argOIDs := make([]int64, 0, len(args))
@@ -1156,6 +1174,92 @@ func funcCallName(f *ast.FuncCall) string {
 		return strings.ToLower(f.Func.Name)
 	}
 	return ""
+}
+
+func parseUnnestArgs(f *ast.FuncCall) (ast.Node, int64, bool) {
+	if f.Over != nil || !strings.EqualFold(funcCallName(f), "unnest") {
+		return nil, 0, false
+	}
+	args := listItems(f.Args)
+	if len(args) == 0 {
+		return nil, 0, false
+	}
+	var input ast.Node
+	recursive := false
+	hasMaxDepth := false
+	var maxDepth int64 = 1
+	for _, arg := range args {
+		narg, isNamed := arg.(*ast.NamedArgExpr)
+		if !isNamed {
+			if input != nil {
+				return nil, 0, false
+			}
+			input = arg
+			continue
+		}
+		if narg.Name == nil {
+			return nil, 0, false
+		}
+		switch strings.ToLower(*narg.Name) {
+		case "recursive":
+			c, ok := narg.Arg.(*ast.A_Const)
+			if !ok {
+				return nil, 0, false
+			}
+			b, ok := c.Val.(*ast.Boolean)
+			if !ok {
+				return nil, 0, false
+			}
+			recursive = b.Boolval
+		case "max_depth":
+			c, ok := narg.Arg.(*ast.A_Const)
+			if !ok {
+				return nil, 0, false
+			}
+			iv, ok := c.Val.(*ast.Integer)
+			if !ok || iv.Ival <= 0 {
+				return nil, 0, false
+			}
+			hasMaxDepth = true
+			maxDepth = iv.Ival
+		default:
+			return nil, 0, false
+		}
+	}
+	if input == nil {
+		return nil, 0, false
+	}
+	var depth int64 = 1
+	if hasMaxDepth {
+		depth = maxDepth
+	} else if recursive {
+		depth = -1
+	}
+	return input, depth, true
+}
+
+func unnestPeelArrays(t *core.TypeExpr, depth int64) (*core.TypeExpr, int64, int) {
+	peeled := 0
+	for t != nil && depth != 0 && t.IsArray() {
+		t = t.Element()
+		peeled++
+		if depth > 0 {
+			depth--
+		}
+	}
+	return t, depth, peeled
+}
+
+func isNamedStruct(t *core.TypeExpr) bool {
+	if t == nil || t.Name != "struct" || len(t.Args) == 0 {
+		return false
+	}
+	for _, arg := range t.Args {
+		if arg.Label == "" || arg.Type == nil {
+			return false
+		}
+	}
+	return true
 }
 
 func (a *analyzer) typeTypeCast(c *ast.TypeCast) (exprType, error) {
