@@ -308,6 +308,9 @@ func (c *Catalog) createTable(stmt *ast.CreateTableStmt) error {
 			return err
 		}
 		for _, col := range original.Columns {
+			if _, ok := seen[col.Name]; ok {
+				continue // already added by INHERITS
+			}
 			newCol := *col // make a copy, so changes to the ReferTable don't propagate
 			tbl.Columns = append(tbl.Columns, &newCol)
 		}
