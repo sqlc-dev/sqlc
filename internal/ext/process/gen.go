@@ -74,8 +74,7 @@ func (r *Runner) Invoke(ctx context.Context, method string, args any, reply any,
 	out, err := cmd.Output()
 	if err != nil {
 		stderr := err.Error()
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			stderr = string(exit.Stderr)
 		}
 		return fmt.Errorf("process: error running command %s", stderr)
