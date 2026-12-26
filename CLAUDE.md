@@ -10,6 +10,22 @@ This document provides essential information for working with the sqlc codebase,
 - **Docker & Docker Compose** - Required for integration tests with databases (local development)
 - **Git** - For version control
 
+## Ship the Core Analyzer
+
+The core analyzer (`/internal/core/analyzer/`) replaces the original analyzer
+and the database-backed analyzer. It will become the default in the next
+version (the one after 1.32.0), and the only analyzer in the version after
+that. See [#4787](https://github.com/sqlc-dev/sqlc/issues/4787).
+
+- **The existing analyzers are frozen, bugs and all.** Don't fix or extend
+  them: the original one in `/internal/compiler/` (`analyze.go`,
+  `output_columns.go`, `find_params.go`) or the database-backed ones in
+  `/internal/engine/postgresql/analyzer/` and
+  `/internal/engine/sqlite/analyzer/`.
+- **Issues:** open issues that are fixed with the core analyzer are marked as
+  completed. To check one, reproduce it with `SQLCEXPERIMENT=coreanalyzer`.
+- **Pull requests:** any that change the old analyzers are closed.
+
 ## Database Setup with sqlc-test-setup
 
 The `sqlc-test-setup` tool (`cmd/sqlc-test-setup/`) automates installing and starting PostgreSQL, MySQL, ClickHouse, SQL Server and Spanner Omni for tests. Both commands are idempotent and safe to re-run, and take the databases to act on as arguments (`postgresql`, `mysql`, `clickhouse`, `mssql`, `spanner`); with none named they act on all five.
