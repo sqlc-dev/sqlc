@@ -1,0 +1,2 @@
+# package querytest
+query.sql:2:33: invalid reference to FROM-clause entry for table "tbl"
