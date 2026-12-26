@@ -2,6 +2,7 @@ package clickhouse
 
 import (
 	"fmt"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/sqlc-dev/doubleclick/token"
 
 	"github.com/sqlc-dev/sqlc/internal/sql/ast"
+	"github.com/sqlc-dev/sqlc/internal/sql/astutils"
 )
 
 type cc struct {
@@ -1345,6 +1347,8 @@ func (c *cc) convertAlterQuery(n *chast.AlterQuery) ast.Node {
 		alt.Table.Schema = identifier(n.Database)
 	}
 
+	params := parameters(n)
+
 	for _, cmd := range n.Commands {
 		switch cmd.Type {
 		case chast.AlterAddColumn:
@@ -1392,15 +1396,125 @@ func (c *cc) convertAlterQuery(n *chast.AlterQuery) ast.Node {
 		case chast.AlterRenameColumn:
 			oldName := cmd.ColumnName
 			newName := cmd.NewName
+			// The rename stands for the whole statement, so one whose other
+			// commands take parameters is not reduced to it.
+			if len(params) > 0 {
+				alt.Incomplete = true
+				continue
+			}
 			return &ast.RenameColumnStmt{
 				Table:   alt.Table,
 				Col:     &ast.ColumnRef{Name: oldName},
 				NewName: &newName,
 			}
+		case chast.AlterDeleteWhere:
+			alt.Incomplete = true
+			// Parameters are numbered as they are converted, so the parts of
+			// a command are converted in the order they are written.
+			partition := c.convertPartition(cmd.Partition)
+			alt.Cmds.Items = append(alt.Cmds.Items, partition...)
+			alt.Cmds.Items = append(alt.Cmds.Items, c.convertDeleteQuery(&chast.DeleteQuery{
+				Database: alt.Table.Schema,
+				Table:    alt.Table.Name,
+				Where:    cmd.Where,
+			}))
+		case chast.AlterUpdate:
+			alt.Incomplete = true
+			update := c.convertUpdateQuery(&chast.UpdateQuery{
+				Database:    alt.Table.Schema,
+				Table:       alt.Table.Name,
+				Assignments: cmd.Assignments,
+			})
+			partition := c.convertPartition(cmd.Partition)
+			update.WhereClause = c.convertExpr(cmd.Where)
+			alt.Cmds.Items = append(alt.Cmds.Items, update)
+			alt.Cmds.Items = append(alt.Cmds.Items, partition...)
+		default:
+			alt.Incomplete = true
+			alt.Cmds.Items = append(alt.Cmds.Items, c.convertPartition(cmd.Partition)...)
 		}
 	}
 
+	alt.Unsupported = firstUnconverted(params, alt)
 	return alt
+}
+
+// convertPartition converts the expression that names a partition, if there is
+// one, to the nodes that stand for it in an ALTER TABLE.
+func (c *cc) convertPartition(expr chast.Expression) []ast.Node {
+	switch e := expr.(type) {
+	case nil:
+		return nil
+	case *chast.Identifier:
+		// PARTITION ALL is a keyword, not a column.
+		return nil
+	case *chast.Literal:
+		// The value of a multi-column partition key: (2024, 'eu').
+		if elems, ok := e.Value.([]chast.Expression); ok && e.Type == chast.LiteralTuple {
+			nodes := make([]ast.Node, 0, len(elems))
+			for _, elem := range elems {
+				nodes = append(nodes, c.convertExpr(elem))
+			}
+			return nodes
+		}
+	}
+	return []ast.Node{c.convertExpr(expr)}
+}
+
+// firstUnconverted returns the first of params that did not make it into the
+// converted node, or nil. Generated code would never bind it.
+func firstUnconverted(params []*chast.Parameter, node ast.Node) *ast.ParamRef {
+	if len(params) == 0 {
+		return nil
+	}
+	refs := astutils.Search(node, func(n ast.Node) bool {
+		_, ok := n.(*ast.ParamRef)
+		return ok
+	})
+	found := map[int]bool{}
+	for _, ref := range refs.Items {
+		found[ref.Pos()] = true
+	}
+	var first *ast.ParamRef
+	for _, p := range params {
+		if loc := pos(p); !found[loc] && (first == nil || loc < first.Location) {
+			first = &ast.ParamRef{Name: p.Name, Location: loc}
+		}
+	}
+	return first
+}
+
+// parameters returns every parameter under n. doubleclick has no visitor, so
+// this follows the exported fields of its nodes. A node that two fields share
+// is reported twice.
+func parameters(n chast.Node) []*chast.Parameter {
+	var params []*chast.Parameter
+	var visit func(v reflect.Value)
+	visit = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.Interface, reflect.Pointer:
+			if v.IsNil() {
+				return
+			}
+			if p, ok := v.Interface().(*chast.Parameter); ok {
+				params = append(params, p)
+				return
+			}
+			visit(v.Elem())
+		case reflect.Slice:
+			for i := range v.Len() {
+				visit(v.Index(i))
+			}
+		case reflect.Struct:
+			for i := range v.NumField() {
+				if f := v.Field(i); f.CanInterface() {
+					visit(f)
+				}
+			}
+		}
+	}
+	visit(reflect.ValueOf(n))
+	return params
 }
 
 func (c *cc) convertTruncateQuery(n *chast.TruncateQuery) *ast.TruncateStmt {

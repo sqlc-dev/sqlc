@@ -5,6 +5,7 @@ import (
 
 	"github.com/sqlc-dev/sqlc/internal/core"
 	"github.com/sqlc-dev/sqlc/internal/sql/ast"
+	"github.com/sqlc-dev/sqlc/internal/sql/sqlerr"
 )
 
 func (a *analyzer) analyzeInsert(s *ast.InsertStmt) error {
@@ -58,6 +59,42 @@ func (a *analyzer) analyzeUpdate(s *ast.UpdateStmt) error {
 		}
 	}
 	return a.projectReturning(s.ReturningList)
+}
+
+// analyzeAlterTable types the parts of an ALTER TABLE that work on the table's
+// rows, which are the ones that take parameters. Changes to the table's
+// definition have nothing in them to analyze.
+func (a *analyzer) analyzeAlterTable(s *ast.AlterTableStmt) error {
+	if p := s.Unsupported; p != nil {
+		return &sqlerr.Error{
+			Message:  "parameters are not supported in this part of ALTER TABLE",
+			Location: p.Location,
+		}
+	}
+	for _, item := range listItems(s.Cmds) {
+		switch cmd := item.(type) {
+		case *ast.AlterTableCmd:
+		case *ast.UpdateStmt:
+			if err := a.analyzeUpdate(cmd); err != nil {
+				return err
+			}
+		case *ast.DeleteStmt:
+			if err := a.analyzeDelete(cmd); err != nil {
+				return err
+			}
+		default:
+			table := &ast.RangeVar{Schemaname: &s.Table.Schema, Relname: &s.Table.Name}
+			sc, err := a.relationScope(&ast.List{Items: []ast.Node{table}}, nil, nil)
+			if err != nil {
+				return err
+			}
+			a.scope = sc
+			if _, err := a.typeExpr(cmd); err != nil {
+				return fmt.Errorf("partition: %w", err)
+			}
+		}
+	}
+	return nil
 }
 
 func (a *analyzer) analyzeDelete(s *ast.DeleteStmt) error {

@@ -37,6 +37,11 @@ func Prepare(cat *core.Catalog, stmt ast.Node) (core.PrepareResult, error) {
 			return core.PrepareResult{}, err
 		}
 		a.command = core.CommandDelete
+	case *ast.AlterTableStmt:
+		if err := a.analyzeAlterTable(s); err != nil {
+			return core.PrepareResult{}, err
+		}
+		a.command = core.CommandAlter
 	default:
 		return core.PrepareResult{}, fmt.Errorf("analyzer: unsupported statement %T", stmt)
 	}
