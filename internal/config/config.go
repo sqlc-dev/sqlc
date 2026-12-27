@@ -120,6 +120,7 @@ type SQL struct {
 	Database             *Database `json:"database" yaml:"database"`
 	StrictFunctionChecks bool      `json:"strict_function_checks" yaml:"strict_function_checks"`
 	StrictOrderBy        *bool     `json:"strict_order_by" yaml:"strict_order_by"`
+	LegacyParameterOrder bool      `json:"legacy_parameter_order" yaml:"legacy_parameter_order"`
 	Gen                  SQLGen    `json:"gen" yaml:"gen"`
 	Codegen              []Codegen `json:"codegen" yaml:"codegen"`
 	Rules                []string  `json:"rules" yaml:"rules"`

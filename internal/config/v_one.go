@@ -59,6 +59,7 @@ type v1PackageSettings struct {
 	OutputFilesSuffix            string            `json:"output_files_suffix,omitempty" yaml:"output_files_suffix"`
 	StrictFunctionChecks         bool              `json:"strict_function_checks" yaml:"strict_function_checks"`
 	StrictOrderBy                *bool             `json:"strict_order_by" yaml:"strict_order_by"`
+	LegacyParameterOrder         bool              `json:"legacy_parameter_order" yaml:"legacy_parameter_order"`
 	QueryParameterLimit          *int32            `json:"query_parameter_limit,omitempty" yaml:"query_parameter_limit"`
 	OmitSqlcVersion              bool              `json:"omit_sqlc_version,omitempty" yaml:"omit_sqlc_version"`
 	OmitUnusedStructs            bool              `json:"omit_unused_structs,omitempty" yaml:"omit_unused_structs"`
@@ -182,6 +183,7 @@ func (c *V1GenerateSettings) Translate() Config {
 			},
 			StrictFunctionChecks: pkg.StrictFunctionChecks,
 			StrictOrderBy:        pkg.StrictOrderBy,
+			LegacyParameterOrder: pkg.LegacyParameterOrder,
 		})
 	}
 

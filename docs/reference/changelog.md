@@ -40,6 +40,13 @@ queries can use PostgreSQL 18 syntax, and sqlc no longer needs cgo.
   is a nullable string instead of `any`, and `ceil` and `floor` are `float64`
   instead of `int64`.
 - SQLite: a column declared `TEXT NULL` is a nullable string instead of `any`.
+- PostgreSQL and SQLite: named parameters are in the order they first appear in
+  the query. Before, `OFFSET` came before `LIMIT`, a `WITH` clause came after
+  the rest of its query, and the `FROM` clause of an `UPDATE` came after its
+  `WHERE` clause. If you set `query_parameter_limit` to 2 or more, check the
+  callers of your generated methods: arguments of the same type can swap without
+  a compile error. See
+  [Parameter order](../howto/named_parameters.md#parameter-order).
 
 #### What was removed
 

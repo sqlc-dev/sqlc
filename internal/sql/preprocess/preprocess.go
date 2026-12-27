@@ -177,8 +177,23 @@ func File(engine config.Engine, src string) *Result {
 	return Dialected(d, src)
 }
 
+// FileOrdered is File, but numbers named parameters by rank instead of in
+// source order. The rank maps a parameter's offset in src to its position, and
+// parameters it lacks come last. Engines that bind by position ignore it.
+func FileOrdered(engine config.Engine, src string, rank map[int]int) *Result {
+	d, ok := DialectFor(engine)
+	if !ok {
+		return &Result{Text: src}
+	}
+	return dialected(d, src, rank)
+}
+
 // Dialected rewrites src using an explicit dialect.
 func Dialected(d Dialect, src string) *Result {
+	return dialected(d, src, nil)
+}
+
+func dialected(d Dialect, src string, rank map[int]int) *Result {
 	l := &lexer{d: d, src: src}
 	res := &Result{}
 
@@ -216,7 +231,7 @@ func Dialected(d Dialect, src string) *Result {
 
 		stmt.Dollar, stmt.ParamErr = validatePlaceholders(occs)
 		d := d.forStatement(occs)
-		stmt.Params = number(d, occs)
+		stmt.Params = number(d, occs, rank)
 		stmt.Numbers = map[int]int{}
 
 		prev := start
@@ -334,7 +349,7 @@ func (d Dialect) forStatement(occs []occurrence) Dialect {
 
 // number assigns a placeholder number to every occurrence and builds the
 // parameter set for the statement.
-func number(d Dialect, occs []occurrence) *named.ParamSet {
+func number(d Dialect, occs []occurrence, rank map[int]int) *named.ParamSet {
 	if d.Style == StyleQuestion {
 		// Every "?" is sent as its own argument, so existing and rewritten
 		// placeholders are numbered together in source order.
@@ -364,11 +379,24 @@ func number(d Dialect, occs []occurrence) *named.ParamSet {
 		numbs[occ.number] = true
 	}
 	ps := named.NewParamSet(numbs, d.hasNamedSupport())
+	var order []*occurrence
 	for i := range occs {
 		occ := &occs[i]
 		if occ.kind == kindEmbed || occ.kind == kindNative {
 			continue
 		}
+		order = append(order, occ)
+	}
+	if rank != nil {
+		pos := func(o *occurrence) int {
+			if r, ok := rank[o.start]; ok {
+				return r
+			}
+			return len(rank) + o.start
+		}
+		slices.SortStableFunc(order, func(a, b *occurrence) int { return pos(a) - pos(b) })
+	}
+	for _, occ := range order {
 		occ.number = ps.Add(param(occ))
 	}
 	return ps
