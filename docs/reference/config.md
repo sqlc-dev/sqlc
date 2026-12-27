@@ -56,8 +56,6 @@ Each mapping in the `sql` collection has the following keys:
   - If true, return an error if a called SQL function does not exist. Defaults to `false`.
 - `strict_order_by`
   - If true, return an error if a order by column is ambiguous. Defaults to `true`.
-- `legacy_parameter_order`
-  - If true, order named parameters the way sqlc did before v1.32.0. Set this to `true` to keep the arguments of generated methods in the same order when upgrading. Only applies to PostgreSQL and SQLite. Defaults to `false`. See [Parameter order](../howto/named_parameters.md#parameter-order).
 
 ### codegen
 
@@ -482,8 +480,6 @@ Each mapping in the `packages` collection has the following keys:
   - If specified the suffix will be added to the name of the generated files.
 - `query_parameter_limit`:
   - Positional arguments that will be generated in Go functions (`>= 0`). To always emit a parameter struct, you would need to set it to `0`. Defaults to `1`.
-- `legacy_parameter_order`:
-  - If true, order named parameters the way sqlc did before v1.32.0. Set this to `true` to keep the arguments of generated methods in the same order when upgrading. Only applies to PostgreSQL and SQLite. Defaults to `false`. See [Parameter order](../howto/named_parameters.md#parameter-order).
 
 ### overrides
 
