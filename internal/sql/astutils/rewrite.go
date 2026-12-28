@@ -216,6 +216,9 @@ func (a *application) apply(parent ast.Node, name string, iter *iterator, n ast.
 	case *ast.Statement:
 		a.apply(n, "Raw", nil, n.Raw)
 
+	case *ast.SqlcCall:
+		// pass
+
 	case *ast.String:
 		// pass
 
