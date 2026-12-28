@@ -61,8 +61,8 @@ func nodes(v reflect.Value, seen map[Node]bool) {
 			nodes(v.Index(i), seen)
 		}
 	case reflect.Struct:
-		for i := range v.NumField() {
-			nodes(v.Field(i), seen)
+		for _, field := range v.Fields() {
+			nodes(field, seen)
 		}
 	}
 }

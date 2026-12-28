@@ -36,7 +36,7 @@ func (s signature) args(narg int) []dialect.Arg {
 	required := minArgs(narg)
 	n := max(required, len(s.Args))
 	args := make([]dialect.Arg, 0, n+1)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		args = append(args, dialect.Arg{Type: s.argType(i), HasDefault: i >= required})
 	}
 	tail := s.Variadic

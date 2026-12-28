@@ -310,13 +310,11 @@ func compile(ctx context.Context, dir string, todo []build, progress io.Writer) 
 	slots := make(chan struct{}, max(1, runtime.NumCPU()))
 	errs := make([]error, len(todo))
 	for i, b := range todo {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
 			errs[i] = b.compile(ctx, cc, dir, progress)
-		}()
+		})
 	}
 	wg.Wait()
 	return errors.Join(errs...)

@@ -568,7 +568,7 @@ func parseType(s string, canonical map[string]string) *analysis.TypeExpr {
 	if args == "" {
 		return t
 	}
-	for _, arg := range strings.Split(args, ",") {
+	for arg := range strings.SplitSeq(args, ",") {
 		arg = strings.TrimSpace(arg)
 		if n, err := strconv.ParseInt(arg, 10, 64); err == nil {
 			t.Args = append(t.Args, analysis.TypeArg{Int: &n})
