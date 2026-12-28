@@ -72,7 +72,6 @@ func (a *analyzer) parseTypeWith(s string, canonical bool) *analysis.TypeExpr {
 			return &analysis.TypeExpr{Name: named}
 		}
 		for _, l := range labels {
-			l := l
 			t.Args = append(t.Args, analysis.TypeArg{String: &l})
 		}
 	default:

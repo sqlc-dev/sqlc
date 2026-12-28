@@ -106,8 +106,8 @@ func parseArg(a string) analysis.TypeArg {
 // any parenthesis, as in `lat Float64` or `tags Array(String)`.
 func labelEnd(a string) int {
 	head := a
-	if p := strings.IndexByte(a, '('); p >= 0 {
-		head = a[:p]
+	if before, _, ok := strings.Cut(a, "("); ok {
+		head = before
 	}
 	return strings.IndexByte(head, ' ')
 }
