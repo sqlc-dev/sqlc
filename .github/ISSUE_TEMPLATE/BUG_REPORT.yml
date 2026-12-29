@@ -61,15 +61,6 @@ body:
       description: "Link to a reproduction of the issue on the sqlc playground"
       placeholder: "https://play.sqlc.dev/"
   - type: dropdown
-    id: os
-    attributes:
-      label: What operating system are you using?
-      multiple: true
-      options:
-        - Linux
-        - Windows
-        - macOS
-  - type: dropdown
     id: engines
     attributes:
       label: What database engines are you using?
