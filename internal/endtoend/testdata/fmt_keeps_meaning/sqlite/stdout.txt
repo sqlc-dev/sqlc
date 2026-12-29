@@ -9,6 +9,19 @@
  
  -- name: OrIgnore :exec
  insert or ignore into t (a, b) values (?, ?);
+@@ -31,10 +31,10 @@
+ with x(n) as (select a from t) select n from x;
+ 
+ -- name: DeleteOrder :exec
+-delete from t where a > ? order by b limit 1;
++DELETE FROM t WHERE a > ? ORDER BY b LIMIT 1;
+ 
+ -- name: UpdateOrder :exec
+-update t set b = ? order by a limit 1;
++UPDATE t SET b = ? ORDER BY a LIMIT 1;
+ 
+ -- name: IndexHint :many
+ select a from t not indexed where a = ?;
 @@ -49,4 +49,4 @@
  explain query plan select a from t;
  
