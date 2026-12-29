@@ -1,7 +1,7 @@
 --- a/query.sql
 +++ b/query.sql
-@@ -1,7 +1,7 @@
- -- Only the first and last queries can be formatted without losing something.
+@@ -2,7 +2,7 @@
+ -- losing something.
  
  -- name: First :many
 -select a from t where (a = 1) and (b = 2);
@@ -9,7 +9,7 @@
  
  -- name: OrIgnore :exec
  insert or ignore into t (a, b) values (?, ?);
-@@ -31,10 +31,10 @@
+@@ -32,10 +32,10 @@
  with x(n) as (select a from t) select n from x;
  
  -- name: DeleteOrder :exec
@@ -20,9 +20,9 @@
 -update t set b = ? order by a limit 1;
 +UPDATE t SET b = ? ORDER BY a LIMIT 1;
  
- -- name: IndexHint :many
- select a from t not indexed where a = ?;
-@@ -49,4 +49,4 @@
+ -- LIMIT ? OFFSET ? would swap the two arguments.
+ -- name: OffsetComma :many
+@@ -54,4 +54,4 @@
  explain query plan select a from t;
  
  -- name: Last :many

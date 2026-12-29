@@ -1,4 +1,5 @@
--- Only the first and last queries can be formatted without losing something.
+-- Only First, DeleteOrder, UpdateOrder and Last can be formatted without
+-- losing something.
 
 -- name: First :many
 select a from t where (a = 1) and (b = 2);
@@ -35,6 +36,10 @@ delete from t where a > ? order by b limit 1;
 
 -- name: UpdateOrder :exec
 update t set b = ? order by a limit 1;
+
+-- LIMIT ? OFFSET ? would swap the two arguments.
+-- name: OffsetComma :many
+select a from t limit ?, ?;
 
 -- name: IndexHint :many
 select a from t not indexed where a = ?;
