@@ -91,7 +91,6 @@ var dialects = map[config.Engine]Dialect{
 		ColonDollar: true,
 		Question:    true,
 		Backtick:    true,
-		Backslash:   true,
 	},
 	// ClickHouse binds with an unnumbered ?, like MySQL, and its identifiers
 	// keep their case.

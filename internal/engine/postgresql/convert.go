@@ -2214,6 +2214,49 @@ func convertQuery(n *pg.Query) *ast.Query {
 	}
 }
 
+// convertRangeFunctions converts the functions of a FROM item, each a pair of
+// the call and its column definitions. PostgreSQL's parse analysis reads
+// unnest(a, b) there as ROWS FROM (unnest(a), unnest(b)), and so does this:
+// more than one function without IsRowsfrom is an unnest that was written as a
+// single call.
+func convertRangeFunctions(n *pg.RangeFunction) *ast.List {
+	list := convertSlice(n.Functions)
+	if n.IsRowsfrom || len(list.Items) != 1 || len(n.Coldeflist) > 0 {
+		return list
+	}
+	pair, ok := list.Items[0].(*ast.List)
+	if !ok || len(pair.Items) == 0 {
+		return list
+	}
+	call, ok := pair.Items[0].(*ast.FuncCall)
+	if !ok || !isMultiUnnest(call) {
+		return list
+	}
+	out := &ast.List{}
+	for _, arg := range call.Args.Items {
+		one := *call
+		one.Args = &ast.List{Items: []ast.Node{arg}}
+		items := append([]ast.Node{&one}, pair.Items[1:]...)
+		out.Items = append(out.Items, &ast.List{Items: items})
+	}
+	return out
+}
+
+// isMultiUnnest reports whether a call is an unqualified unnest of several
+// arrays with none of the decoration that keeps PostgreSQL from splitting it.
+func isMultiUnnest(call *ast.FuncCall) bool {
+	_, unfiltered := call.AggFilter.(*ast.TODO)
+	return len(call.Funcname.Items) == 1 &&
+		call.Func.Name == "unnest" &&
+		len(call.Args.Items) > 1 &&
+		len(call.AggOrder.Items) == 0 &&
+		unfiltered &&
+		call.Over == nil &&
+		!call.AggStar &&
+		!call.AggDistinct &&
+		!call.FuncVariadic
+}
+
 func convertRangeFunction(n *pg.RangeFunction) *ast.RangeFunction {
 	if n == nil {
 		return nil
@@ -2222,7 +2265,7 @@ func convertRangeFunction(n *pg.RangeFunction) *ast.RangeFunction {
 		Lateral:    n.Lateral,
 		Ordinality: n.Ordinality,
 		IsRowsfrom: n.IsRowsfrom,
-		Functions:  convertSlice(n.Functions),
+		Functions:  convertRangeFunctions(n),
 		Alias:      convertAlias(n.Alias),
 		Coldeflist: convertSlice(n.Coldeflist),
 	}
