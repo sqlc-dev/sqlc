@@ -1,5 +1,7 @@
 package ast
 
+import "github.com/sqlc-dev/sqlc/internal/sql/format"
+
 type SetToDefault struct {
 	Tag NodeTag[SetToDefault] `json:"tag"`
 
@@ -12,4 +14,11 @@ type SetToDefault struct {
 
 func (n *SetToDefault) Pos() int {
 	return n.Location
+}
+
+func (n *SetToDefault) Format(buf *TrackedBuffer, d format.Dialect) {
+	if n == nil {
+		return
+	}
+	buf.WriteString("DEFAULT")
 }

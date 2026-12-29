@@ -582,6 +582,17 @@ func (c *cc) convertInsertStmt(n *pcast.InsertStmt) *ast.InsertStmt {
 			TargetList: targetList,
 			Location:   n.OriginTextPosition(),
 		}
+		if n.RowAlias != nil {
+			name := c.identifier(n.RowAlias.String())
+			alias := &ast.Alias{Aliasname: &name}
+			if len(n.ColumnAliases) > 0 {
+				alias.Colnames = &ast.List{}
+				for _, col := range n.ColumnAliases {
+					alias.Colnames.Items = append(alias.Colnames.Items, &ast.String{Str: c.identifier(col.String())})
+				}
+			}
+			insert.OnDuplicateKeyUpdate.RowAlias = alias
+		}
 	}
 
 	return insert

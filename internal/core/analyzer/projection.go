@@ -28,7 +28,7 @@ func (a *analyzer) projectTarget(rt *ast.ResTarget) error {
 	// constrains it, typed as the dialect types such a placeholder.
 	if pr, ok := rt.Val.(*ast.ParamRef); ok {
 		if rt.Name != nil && *rt.Name != "" {
-			if p := a.params[pr.Number]; p.Name == "" {
+			if p := a.params[pr.Number]; p.Name == "" && len(a.columns) >= len(a.into) {
 				p.Name = *rt.Name
 				a.params[pr.Number] = p
 			}

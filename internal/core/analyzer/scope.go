@@ -15,6 +15,9 @@ type scope struct {
 type scopeRel struct {
 	alias    string
 	classOID int64
+	// qualified is set for a relation whose columns are only found under its
+	// name, as the row an upsert calls excluded is.
+	qualified bool
 	// cols is the catalog's column list, held as-is rather than copied into a
 	// scope-local column type.
 	cols []core.ClassColumn
@@ -243,6 +246,9 @@ func (s *scope) resolveColumn(relation, column string) (rel scopeRel, col core.C
 	found := 0
 	for _, r := range s.rels {
 		if relation != "" && r.alias != relation {
+			continue
+		}
+		if relation == "" && r.qualified {
 			continue
 		}
 		for _, c := range r.cols {
