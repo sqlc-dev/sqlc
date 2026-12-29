@@ -533,6 +533,11 @@ func translate(node *nodes.Node) (ast.Node, error) {
 		for _, elt := range n.TableElts {
 			switch item := elt.Node.(type) {
 			case *nodes.Node_ColumnDef:
+				// A partition or a typed table can list a column without a
+				// type, to add constraints to one it gets from elsewhere.
+				if item.ColumnDef.TypeName == nil {
+					continue
+				}
 				rel, err := parseRelationFromNodes(item.ColumnDef.TypeName.Names)
 				if err != nil {
 					return nil, err
