@@ -1,0 +1,17 @@
+--- a/query.sql
++++ b/query.sql
+@@ -1,7 +1,7 @@
+ -- Only the first and last queries can be formatted without losing something.
+ 
+ -- name: First :many
+-select id from a where (id = 1) and (id <> 2);
++SELECT id FROM a WHERE id = 1 AND id <> 2;
+ 
+ -- name: JoinAlias :many
+ select x.id from (a join b using (id)) as x;
+@@ -19,4 +19,4 @@
+ create function g(p text) returns text as $$ select p || ', ' || p; $$ language sql;
+ 
+ -- name: Last :many
+-select   id from a;
++SELECT id FROM a;

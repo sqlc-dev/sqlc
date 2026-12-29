@@ -9,15 +9,30 @@ import (
 	"github.com/sqlc-dev/marino/parser"
 )
 
-// deparen unwraps parenthesized expressions so a redundant pair of
-// parentheses added or dropped by formatting does not change the
-// fingerprint. Everything else about the tree survives untouched.
-type deparen struct{}
+// parenthesize puts exactly one pair of parentheses around every operator
+// expression, in place of the ones the author wrote. A redundant pair added or
+// dropped by formatting then makes no difference to the fingerprint, and a
+// pair that decides what an operator applies to does.
+type parenthesize struct{}
 
-func (v deparen) Enter(n pcast.Node) (pcast.Node, bool) { return n, false }
-func (v deparen) Leave(n pcast.Node) (pcast.Node, bool) {
-	if p, ok := n.(*pcast.ParenthesesExpr); ok {
-		return p.Expr, true
+func (v parenthesize) Enter(n pcast.Node) (pcast.Node, bool) { return n, false }
+func (v parenthesize) Leave(n pcast.Node) (pcast.Node, bool) {
+	switch n := n.(type) {
+	case *pcast.ParenthesesExpr:
+		// Its contents are already wrapped if they need to be.
+		return n.Expr, true
+	case *pcast.BinaryOperationExpr, *pcast.UnaryOperationExpr,
+		*pcast.BetweenExpr, *pcast.PatternInExpr, *pcast.PatternLikeOrIlikeExpr,
+		*pcast.PatternRegexpExpr, *pcast.IsNullExpr, *pcast.IsTruthExpr,
+		*pcast.SetCollationExpr, *pcast.CompareSubqueryExpr, *pcast.VariableExpr:
+		return &pcast.ParenthesesExpr{Expr: n.(pcast.ExprNode)}, true
+	case *pcast.FuncCallExpr:
+		// The parser renames INSERT() and CHAR(), and the new names don't
+		// exist in MySQL. The tree can't tell the two apart.
+		switch n.FnName.L {
+		case pcast.InsertFunc, pcast.CharFunc:
+			return n, false
+		}
 	}
 	return n, true
 }
@@ -41,7 +56,7 @@ func (p *Parser) Fingerprint(sql string) (string, error) {
 		format.RestoreNameBackQuotes
 	parts := make([]string, 0, len(stmts))
 	for _, s := range stmts {
-		n, ok := s.Accept(deparen{})
+		n, ok := s.Accept(parenthesize{})
 		if !ok {
 			return "", fmt.Errorf("fingerprint: rewrite failed")
 		}

@@ -386,10 +386,9 @@ func isCommentLine(line string) bool {
 }
 
 // fingerprinter is implemented by engines that can reduce a query to a
-// fingerprint that survives changes in whitespace, case and layout —
-// PostgreSQL via oliphant's pg_query-compatible Fingerprint. Where it is
-// available, fmt gets a proof the other checks cannot give: the formatted
-// statement still parses to the same query as the original.
+// fingerprint of everything its parser read. It gives fmt a proof the other
+// checks cannot: they only see sqlc's own tree, so they miss syntax that the
+// tree has no place for.
 type fingerprinter interface {
 	Fingerprint(string) (string, error)
 }
@@ -410,7 +409,13 @@ func formatStmt(f queryFormatter, raw *ast.RawStmt, orig string, interior []ast.
 // sameFingerprint reports that both texts fingerprint successfully to the
 // same value. Anything less is not a proof, so the caller keeps the
 // statement as written.
-func sameFingerprint(fp fingerprinter, orig, out string) bool {
+func sameFingerprint(fp fingerprinter, orig, out string) (same bool) {
+	defer func() {
+		// marino panics on some calls when it prints a tree.
+		if r := recover(); r != nil {
+			same = false
+		}
+	}()
 	a, err1 := fp.Fingerprint(orig)
 	b, err2 := fp.Fingerprint(out)
 	return err1 == nil && err2 == nil && a == b

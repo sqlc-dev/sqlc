@@ -1,0 +1,17 @@
+--- a/query.sql
++++ b/query.sql
+@@ -1,7 +1,7 @@
+ -- Only the first and last queries can be formatted without losing something.
+ 
+ -- name: First :many
+-select a from t where (a = 1) and (b = 2);
++SELECT a FROM t WHERE a = 1 AND b = 2;
+ 
+ -- name: Parentheses :many
+ select (a - (b - 1)) * 2 from t;
+@@ -16,4 +16,4 @@
+ select db1.adddate('2004-04-31');
+ 
+ -- name: Last :many
+-select   a from t;
++SELECT a FROM t;

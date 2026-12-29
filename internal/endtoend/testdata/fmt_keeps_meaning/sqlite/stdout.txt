@@ -1,0 +1,17 @@
+--- a/query.sql
++++ b/query.sql
+@@ -1,7 +1,7 @@
+ -- Only the first and last queries can be formatted without losing something.
+ 
+ -- name: First :many
+-select a from t where (a = 1) and (b = 2);
++SELECT a FROM t WHERE a = 1 AND b = 2;
+ 
+ -- name: OrIgnore :exec
+ insert or ignore into t (a, b) values (?, ?);
+@@ -49,4 +49,4 @@
+ explain query plan select a from t;
+ 
+ -- name: Last :many
+-select   a from t;
++SELECT a FROM t;
