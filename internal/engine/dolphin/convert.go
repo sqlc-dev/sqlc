@@ -1,6 +1,7 @@
 package dolphin
 
 import (
+	"fmt"
 	"log"
 	"strconv"
 	"strings"
@@ -45,11 +46,47 @@ func (c *cc) NewIdentifier(t string) *ast.String {
 	return &ast.String{Str: c.identifier(t)}
 }
 
+// convertAlterTableStmt converts an ALTER TABLE, whose specs can mix column
+// changes with renames. Renames are statements of their own in the shared AST,
+// so an ALTER TABLE that has any becomes a list of statements in source order.
 func (c *cc) convertAlterTableStmt(n *pcast.AlterTableStmt) ast.Node {
 	alt := &ast.AlterTableStmt{
 		Table: c.parseTableName(n.Table),
 		Cmds:  &ast.List{},
 	}
+	var stmts []ast.Node
+	flush := func() {
+		if len(alt.Cmds.Items) == 0 {
+			return
+		}
+		stmts = append(stmts, alt)
+		alt = &ast.AlterTableStmt{
+			Table: c.parseTableName(n.Table),
+			Cmds:  &ast.List{},
+		}
+	}
+	renameColumn := func(from, to string) {
+		stmts = append(stmts, &ast.RenameColumnStmt{
+			Table:   c.parseTableName(n.Table),
+			Col:     &ast.ColumnRef{Name: from},
+			NewName: &to,
+		})
+	}
+
+	// MySQL resolves every old column name against the table as it was before
+	// the statement, so columns can swap names. A column that takes a name
+	// another rename gives up goes through a temporary name, and gets its new
+	// one once all of the old names are free.
+	renamed := map[string]bool{}
+	for _, spec := range n.Specs {
+		if spec.Tp == pcast.AlterTableRenameColumn {
+			renamed[spec.OldColumnName.Name.L] = true
+		}
+	}
+	type rename struct{ from, to string }
+	var deferred []rename
+	var renameTable *ast.RenameTableStmt
+
 	for _, spec := range n.Specs {
 		switch spec.Tp {
 		case pcast.AlterTableAddColumns:
@@ -117,18 +154,20 @@ func (c *cc) convertAlterTableStmt(n *pcast.AlterTableStmt) ast.Node {
 			// 	spew.Dump("add const", spec)
 
 		case pcast.AlterTableRenameColumn:
-			// TODO: Returning here may be incorrect if there are multiple specs
+			flush()
 			oldName := spec.OldColumnName.String()
 			newName := spec.NewColumnName.String()
-			return &ast.RenameColumnStmt{
-				Table:   c.parseTableName(n.Table),
-				Col:     &ast.ColumnRef{Name: oldName},
-				NewName: &newName,
+			if spec.OldColumnName.Name.L != spec.NewColumnName.Name.L && renamed[spec.NewColumnName.Name.L] {
+				tmpName := fmt.Sprintf("sqlc_rename_%d", len(deferred))
+				deferred = append(deferred, rename{from: tmpName, to: newName})
+				newName = tmpName
 			}
+			renameColumn(oldName, newName)
 
 		case pcast.AlterTableRenameTable:
-			// TODO: Returning here may be incorrect if there are multiple specs
-			return &ast.RenameTableStmt{
+			// The other specs name the table by its old name, so this is
+			// applied after all of them.
+			renameTable = &ast.RenameTableStmt{
 				Table:   c.parseTableName(n.Table),
 				NewName: &c.parseTableName(spec.NewTable).Name,
 			}
@@ -140,7 +179,21 @@ func (c *cc) convertAlterTableStmt(n *pcast.AlterTableStmt) ast.Node {
 			continue
 		}
 	}
-	return alt
+	flush()
+	for _, r := range deferred {
+		renameColumn(r.from, r.to)
+	}
+	if renameTable != nil {
+		stmts = append(stmts, renameTable)
+	}
+	switch len(stmts) {
+	case 0:
+		return alt
+	case 1:
+		return stmts[0]
+	default:
+		return &ast.List{Items: stmts}
+	}
 }
 
 func (c *cc) convertAssignment(n *pcast.Assignment) *ast.ResTarget {
