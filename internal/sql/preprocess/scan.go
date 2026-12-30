@@ -44,6 +44,17 @@ func (l *lexer) scan(start, end int) []occurrence {
 			})
 			i = j
 
+		case (c == ':' || c == '$') && l.d.ColonDollar && isIdentStart(l.at(i+1)):
+			j := l.identEnd(i + 1)
+			out = append(out, occurrence{
+				kind:  kindArg,
+				start: i,
+				end:   j,
+				name:  l.src[i+1 : j],
+				ident: l.src[i:j],
+			})
+			i = j
+
 		case c == '$' && l.d.DollarNumber && isDigit(l.at(i+1)):
 			j := i + 1
 			for j < len(l.src) && isDigit(l.src[j]) {

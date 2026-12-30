@@ -28,7 +28,7 @@ func (a *analyzer) projectTarget(rt *ast.ResTarget) error {
 	// constrains it, typed as the dialect types such a placeholder.
 	if pr, ok := rt.Val.(*ast.ParamRef); ok {
 		if rt.Name != nil && *rt.Name != "" {
-			if p := a.params[pr.Number]; p.Name == "" {
+			if p := a.params[pr.Number]; p.Name == "" && len(a.columns) >= len(a.into) {
 				p.Name = *rt.Name
 				a.params[pr.Number] = p
 			}
@@ -117,6 +117,14 @@ func targetName(rt *ast.ResTarget, fields []string) string {
 			return name
 		}
 	}
+	// A composite value's field names the column it is selected as.
+	if ind, ok := rt.Val.(*ast.A_Indirection); ok {
+		if items := listItems(ind.Indirection); len(items) > 0 {
+			if field, ok := items[len(items)-1].(*ast.String); ok {
+				return field.Str
+			}
+		}
+	}
 	return "?column?"
 }
 
@@ -135,12 +143,14 @@ func (a *analyzer) emitStar(rt *ast.ResTarget, fields []string) {
 	if rt.Name != nil {
 		star.Alias = *rt.Name
 	}
+	writable := true
 	for _, rel := range a.scope.rels {
 		if relName != "" && rel.alias != relName {
 			continue
 		}
 		a.columns = slices.Grow(a.columns, len(rel.cols))
 		star.Columns = slices.Grow(star.Columns, len(rel.cols))
+		writable = writable && !repeatsColumn(rel)
 		for _, c := range rel.cols {
 			if c.Hidden {
 				continue
@@ -165,5 +175,24 @@ func (a *analyzer) emitStar(rt *ast.ResTarget, fields []string) {
 			})
 		}
 	}
-	a.recordStar(star)
+	// A relation that names two columns alike, as unnest(a, b) does, has no way
+	// to refer to either, so the query keeps its star.
+	if writable {
+		a.recordStar(star)
+	}
+}
+
+// repeatsColumn reports whether two of a relation's columns share a name.
+func repeatsColumn(rel scopeRel) bool {
+	seen := make(map[string]bool, len(rel.cols))
+	for _, c := range rel.cols {
+		if c.Hidden {
+			continue
+		}
+		if seen[c.Name] {
+			return true
+		}
+		seen[c.Name] = true
+	}
+	return false
 }

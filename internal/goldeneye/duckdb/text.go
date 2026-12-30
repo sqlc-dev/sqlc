@@ -633,7 +633,7 @@ func (t text) valuesPosition(k string) (int, bool) {
 
 // insertColumns lists the columns an INSERT names, or nil for all.
 func (t text) insertColumns() []string {
-	for i := 0; i < len(t); i++ {
+	for i := range t {
 		if t.isWord(i, "into") {
 			_, j := t.readRef(i + 1)
 			if t.isWord(j, "as") {

@@ -1,0 +1,2 @@
+CREATE TABLE node (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE node_address (id INTEGER PRIMARY KEY, node_id INTEGER NOT NULL, hostport TEXT NOT NULL, pinged_at REAL);

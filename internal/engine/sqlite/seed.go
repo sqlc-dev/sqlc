@@ -21,6 +21,17 @@ func Dialect() core.Option {
 	return seed.Dialect(dialectFS, "dialect")
 }
 
+// nullWithArgument are the functions whose result is NULL when an argument
+// is. The analysis core works that out for each call from the dialect's
+// propagate_nullable, but the compiler only has one answer per function, so
+// the ones it has always called nullable are marked here.
+var nullWithArgument = map[string]bool{
+	"format": true,
+	"instr":  true,
+	"length": true,
+	"printf": true,
+}
+
 // stdlib is SQLite's functions in the form the catalog uses. They are embedded
 // in the binary and never change within a run, so they are read once.
 var stdlib = sync.OnceValue(func() []*catalog.Function {
@@ -29,6 +40,11 @@ var stdlib = sync.OnceValue(func() []*catalog.Function {
 		// A failure here means sqlc was built from a broken tree, which no
 		// caller can do anything about.
 		panic(err)
+	}
+	for _, fn := range funcs {
+		if nullWithArgument[fn.Name] {
+			fn.ReturnTypeNullable = true
+		}
 	}
 	return funcs
 })

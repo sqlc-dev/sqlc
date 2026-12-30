@@ -3,6 +3,8 @@ package core
 import (
 	"context"
 	"fmt"
+
+	"github.com/sqlc-dev/sqlc/internal/core/catalogdb"
 )
 
 func (c *Catalog) CreateNamespace(name string) (int64, error) {
@@ -22,8 +24,9 @@ func (c *Catalog) NamespaceOID(name string) (int64, error) {
 }
 
 type NamespaceInfo struct {
-	OID  int64
-	Name string
+	OID     int64
+	Name    string
+	Comment string
 }
 
 func (c *Catalog) Namespaces() ([]NamespaceInfo, error) {
@@ -33,7 +36,18 @@ func (c *Catalog) Namespaces() ([]NamespaceInfo, error) {
 	}
 	out := make([]NamespaceInfo, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, NamespaceInfo{OID: r.Oid, Name: r.Name})
+		out = append(out, NamespaceInfo{OID: r.Oid, Name: r.Name, Comment: r.Comment})
 	}
 	return out, nil
+}
+
+func (c *Catalog) SetNamespaceComment(oid int64, comment string) error {
+	err := c.q.SetNamespaceComment(context.Background(), catalogdb.SetNamespaceCommentParams{
+		Oid:     oid,
+		Comment: comment,
+	})
+	if err != nil {
+		return fmt.Errorf("comment on namespace %d: %w", oid, err)
+	}
+	return nil
 }

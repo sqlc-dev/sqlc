@@ -245,12 +245,25 @@ func checkNoTimesForMySQLCopyFrom(queries []Query) error {
 func filterUnusedStructs(enums []Enum, structs []Struct, queries []Query, qualifier string) ([]Enum, []Struct) {
 	keepTypes := make(map[string]struct{})
 
-	keep := func(t goast.Expr) {
+	var keep func(t goast.Expr)
+	keep = func(t goast.Expr) {
 		keepTypes[goast.String(t)] = struct{}{}
 		// Also store the bare type name so that lookups against
 		// bare struct/enum names match even when types have been
 		// qualified with the models package prefix (e.g. "model.User").
 		keepTypes[goast.String(stripQualifier(t, qualifier))] = struct{}{}
+		// A type is also used by a slice or a pointer of it, and by a generic
+		// type it is an argument of, as in duckdb.Composite[[]Mood].
+		switch t := t.(type) {
+		case *goast.ArrayType:
+			keep(t.Elem)
+		case *goast.StarExpr:
+			keep(t.X)
+		case *goast.IndexExpr:
+			for _, arg := range t.Indices {
+				keep(arg)
+			}
+		}
 	}
 
 	for _, query := range queries {

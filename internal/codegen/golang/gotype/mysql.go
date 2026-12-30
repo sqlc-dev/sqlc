@@ -22,7 +22,9 @@ func mysqlTypeName(req *plugin.GenerateRequest, options *opts.Options, col *plug
 
 	switch columnType {
 
-	case "varchar", "text", "char", "tinytext", "mediumtext", "longtext":
+	// A column declared ENUM or SET has a type named after it. What is left
+	// under MySQL's own names is an expression over one, which is a string.
+	case "varchar", "text", "char", "tinytext", "mediumtext", "longtext", "enum", "set":
 		if notNull {
 			return "string"
 		}
@@ -100,10 +102,6 @@ func mysqlTypeName(req *plugin.GenerateRequest, options *opts.Options, col *plug
 			return "string"
 		}
 		return "sql.NullString"
-
-	case "enum":
-		// TODO: Proper Enum support
-		return "string"
 
 	case "date", "timestamp", "datetime", "time":
 		if notNull {

@@ -105,7 +105,7 @@ var errLineRe = regexp.MustCompile(`near line (\d+):`)
 // failing to run, which it may, with nothing bound to its parameters.
 func (o *output) errorsBefore(line int) []string {
 	var errs []string
-	for _, l := range strings.Split(o.stderr, "\n") {
+	for l := range strings.SplitSeq(o.stderr, "\n") {
 		if m := errLineRe.FindStringSubmatch(l); m != nil {
 			if n, _ := strconv.Atoi(m[1]); n < line {
 				errs = append(errs, strings.TrimSpace(l))
@@ -126,8 +126,7 @@ func run(ctx context.Context, binary string, s *script) (*output, error) {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		var exit *exec.ExitError
-		if !errors.As(err, &exit) {
+		if _, ok := errors.AsType[*exec.ExitError](err); !ok {
 			return nil, fmt.Errorf("sqlite3: %w", err)
 		}
 	}
@@ -137,7 +136,7 @@ func run(ctx context.Context, binary string, s *script) (*output, error) {
 		block []string // lines of the JSON result set being read
 		row   []string // lines of the quote-mode row being read
 	)
-	for _, line := range strings.Split(stdout.String(), "\n") {
+	for line := range strings.SplitSeq(stdout.String(), "\n") {
 		switch {
 		case block != nil:
 			block = append(block, line)
