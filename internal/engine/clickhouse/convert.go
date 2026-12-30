@@ -1392,11 +1392,11 @@ func (c *cc) convertAlterQuery(n *chast.AlterQuery) ast.Node {
 		case chast.AlterRenameColumn:
 			oldName := cmd.ColumnName
 			newName := cmd.NewName
-			return &ast.RenameColumnStmt{
-				Table:   alt.Table,
-				Col:     &ast.ColumnRef{Name: oldName},
+			alt.Cmds.Items = append(alt.Cmds.Items, &ast.AlterTableCmd{
+				Name:    &oldName,
 				NewName: &newName,
-			}
+				Subtype: ast.AT_RenameColumn,
+			})
 		}
 	}
 
