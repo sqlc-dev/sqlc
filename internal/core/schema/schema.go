@@ -316,6 +316,13 @@ func applyAlterTable(cat *core.Catalog, stmt *ast.AlterTableStmt) error {
 			if err := cat.SetAttributeNotNull(classOID, *cmd.Name, cmd.Subtype == ast.AT_SetNotNull); err != nil {
 				return err
 			}
+		case ast.AT_RenameColumn:
+			if cmd.Name == nil || cmd.NewName == nil {
+				continue
+			}
+			if err := cat.RenameAttribute(classOID, *cmd.Name, *cmd.NewName); err != nil {
+				return err
+			}
 		case ast.AT_SetComment:
 			if err := cat.SetClassComment(classOID, deref(cmd.Comment)); err != nil {
 				return err

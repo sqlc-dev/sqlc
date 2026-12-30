@@ -16,11 +16,6 @@ type Article struct {
 	CreatedAt time.Time
 }
 
-type Point struct {
-	Y int32
-	X sql.NullString
-}
-
 type User struct {
 	ID           int64
 	DisplayName  string

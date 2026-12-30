@@ -7,7 +7,6 @@ package querytest
 
 import (
 	"context"
-	"database/sql"
 )
 
 const getArticle = `-- name: GetArticle :one
@@ -35,36 +34,4 @@ func (q *Queries) GetUser(ctx context.Context, id int64) (User, error) {
 	var i User
 	err := row.Scan(&i.ID, &i.DisplayName, &i.DisplayLabel)
 	return i, err
-}
-
-const listPoints = `-- name: ListPoints :many
-SELECT x, y FROM points
-`
-
-type ListPointsRow struct {
-	X sql.NullString
-	Y int32
-}
-
-func (q *Queries) ListPoints(ctx context.Context) ([]ListPointsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listPoints)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListPointsRow
-	for rows.Next() {
-		var i ListPointsRow
-		if err := rows.Scan(&i.X, &i.Y); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

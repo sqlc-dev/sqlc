@@ -10,6 +10,7 @@ const (
 	AT_SetNotNull
 	AT_SetComment
 	AT_SetColumnComment
+	AT_RenameColumn
 )
 
 type AlterTableType int
@@ -30,6 +31,8 @@ func (t AlterTableType) String() string {
 		return "SetComment"
 	case AT_SetColumnComment:
 		return "SetColumnComment"
+	case AT_RenameColumn:
+		return "RenameColumn"
 	default:
 		return "Unknown"
 	}
@@ -47,6 +50,9 @@ type AlterTableCmd struct {
 	// Comment is what AT_SetComment says about the table, or
 	// AT_SetColumnComment about the column Name.
 	Comment *string `json:"comment,omitempty"`
+	// NewName is what AT_RenameColumn renames the column Name to. A RENAME
+	// COLUMN that is all of its ALTER TABLE is a RenameColumnStmt instead.
+	NewName *string `json:"new_name,omitempty"`
 }
 
 func (n *AlterTableCmd) Pos() int {

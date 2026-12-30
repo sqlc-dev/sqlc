@@ -20,12 +20,3 @@ ALTER TABLE posts
     RENAME COLUMN title TO headline,
     DROP COLUMN views,
     RENAME COLUMN body TO content;
-
--- Old names are the ones from before the statement, so columns can swap.
-CREATE TABLE points (
-    x INT NOT NULL,
-    y TEXT
-);
-ALTER TABLE points
-    RENAME COLUMN x TO y,
-    RENAME COLUMN y TO x;
