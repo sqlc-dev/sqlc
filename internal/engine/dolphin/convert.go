@@ -50,6 +50,7 @@ func (c *cc) convertAlterTableStmt(n *pcast.AlterTableStmt) ast.Node {
 		Table: c.parseTableName(n.Table),
 		Cmds:  &ast.List{},
 	}
+	var renameTable *ast.RenameTableStmt
 	for _, spec := range n.Specs {
 		switch spec.Tp {
 		case pcast.AlterTableAddColumns:
@@ -117,18 +118,16 @@ func (c *cc) convertAlterTableStmt(n *pcast.AlterTableStmt) ast.Node {
 			// 	spew.Dump("add const", spec)
 
 		case pcast.AlterTableRenameColumn:
-			// TODO: Returning here may be incorrect if there are multiple specs
 			oldName := spec.OldColumnName.String()
 			newName := spec.NewColumnName.String()
-			return &ast.RenameColumnStmt{
-				Table:   c.parseTableName(n.Table),
-				Col:     &ast.ColumnRef{Name: oldName},
+			alt.Cmds.Items = append(alt.Cmds.Items, &ast.AlterTableCmd{
+				Name:    &oldName,
 				NewName: &newName,
-			}
+				Subtype: ast.AT_RenameColumn,
+			})
 
 		case pcast.AlterTableRenameTable:
-			// TODO: Returning here may be incorrect if there are multiple specs
-			return &ast.RenameTableStmt{
+			renameTable = &ast.RenameTableStmt{
 				Table:   c.parseTableName(n.Table),
 				NewName: &c.parseTableName(spec.NewTable).Name,
 			}
@@ -140,7 +139,27 @@ func (c *cc) convertAlterTableStmt(n *pcast.AlterTableStmt) ast.Node {
 			continue
 		}
 	}
-	return alt
+
+	var stmt ast.Node = alt
+	if len(alt.Cmds.Items) == 1 {
+		// A lone RENAME COLUMN has a statement of its own, the only form of it
+		// that the original analyzer reads.
+		if cmd := alt.Cmds.Items[0].(*ast.AlterTableCmd); cmd.Subtype == ast.AT_RenameColumn {
+			stmt = &ast.RenameColumnStmt{
+				Table:   alt.Table,
+				Col:     &ast.ColumnRef{Name: *cmd.Name},
+				NewName: cmd.NewName,
+			}
+		}
+	}
+	if renameTable == nil {
+		return stmt
+	}
+	if len(alt.Cmds.Items) == 0 {
+		return renameTable
+	}
+	// The column changes name the table by its old name, so they come first.
+	return &ast.List{Items: []ast.Node{stmt, renameTable}}
 }
 
 func (c *cc) convertAssignment(n *pcast.Assignment) *ast.ResTarget {
