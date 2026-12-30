@@ -10,9 +10,9 @@ import (
 )
 
 type Point struct {
-	ID    uint64
-	Y     uint8
-	Label string
+	ID      uint64
+	Y       uint8
+	Caption string
 }
 
 type Post struct {

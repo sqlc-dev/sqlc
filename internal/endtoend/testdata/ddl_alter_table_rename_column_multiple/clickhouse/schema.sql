@@ -33,3 +33,6 @@ CREATE TABLE points (
 ALTER TABLE points
     RENAME COLUMN y TO label,
     RENAME COLUMN x TO y;
+
+-- A rename on its own.
+ALTER TABLE points RENAME COLUMN label TO caption;

@@ -1400,17 +1400,6 @@ func (c *cc) convertAlterQuery(n *chast.AlterQuery) ast.Node {
 		}
 	}
 
-	if len(alt.Cmds.Items) == 1 {
-		// A lone RENAME COLUMN has a statement of its own, the only form of it
-		// that the original analyzer reads.
-		if cmd := alt.Cmds.Items[0].(*ast.AlterTableCmd); cmd.Subtype == ast.AT_RenameColumn {
-			return &ast.RenameColumnStmt{
-				Table:   alt.Table,
-				Col:     &ast.ColumnRef{Name: *cmd.Name},
-				NewName: cmd.NewName,
-			}
-		}
-	}
 	return alt
 }
 

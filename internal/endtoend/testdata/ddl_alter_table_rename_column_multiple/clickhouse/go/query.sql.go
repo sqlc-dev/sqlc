@@ -37,7 +37,7 @@ func (q *Queries) GetUser(ctx context.Context, id uint64) (User, error) {
 }
 
 const listPoints = `-- name: ListPoints :many
-SELECT id, y, label FROM points;
+SELECT id, y, caption FROM points;
 `
 
 func (q *Queries) ListPoints(ctx context.Context) ([]Point, error) {
@@ -49,7 +49,7 @@ func (q *Queries) ListPoints(ctx context.Context) ([]Point, error) {
 	var items []Point
 	for rows.Next() {
 		var i Point
-		if err := rows.Scan(&i.ID, &i.Y, &i.Label); err != nil {
+		if err := rows.Scan(&i.ID, &i.Y, &i.Caption); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
