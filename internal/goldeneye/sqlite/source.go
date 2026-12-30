@@ -320,7 +320,7 @@ func (s *source) readTables(text string) {
 // resolve follows #define aliases from a C function name to the one that
 // is defined.
 func (s *source) resolve(name string) string {
-	for i := 0; i < 8; i++ {
+	for range 8 {
 		alias, ok := s.aliases[name]
 		if !ok {
 			return name

@@ -100,6 +100,16 @@ func (c *cc) convertAlterTableStmt(n *pcast.AlterTableStmt) ast.Node {
 				})
 			}
 
+		case pcast.AlterTableOption:
+			for _, opt := range spec.Options {
+				if opt.Tp == pcast.TableOptionComment {
+					alt.Cmds.Items = append(alt.Cmds.Items, &ast.AlterTableCmd{
+						Subtype: ast.AT_SetComment,
+						Comment: &opt.StrValue,
+					})
+				}
+			}
+
 		case pcast.AlterTableAlterColumn:
 			// 	spew.Dump("alter column", spec)
 
@@ -571,6 +581,17 @@ func (c *cc) convertInsertStmt(n *pcast.InsertStmt) *ast.InsertStmt {
 		insert.OnDuplicateKeyUpdate = &ast.OnDuplicateKeyUpdate{
 			TargetList: targetList,
 			Location:   n.OriginTextPosition(),
+		}
+		if n.RowAlias != nil {
+			name := c.identifier(n.RowAlias.String())
+			alias := &ast.Alias{Aliasname: &name}
+			if len(n.ColumnAliases) > 0 {
+				alias.Colnames = &ast.List{}
+				for _, col := range n.ColumnAliases {
+					alias.Colnames.Items = append(alias.Colnames.Items, &ast.String{Str: c.identifier(col.String())})
+				}
+			}
+			insert.OnDuplicateKeyUpdate.RowAlias = alias
 		}
 	}
 

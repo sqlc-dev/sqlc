@@ -657,8 +657,7 @@ func convertCallStmt(n *pg.CallStmt) *ast.CallStmt {
 	}
 	rel, err := parseRelationFromNodes(n.Funccall.Funcname)
 	if err != nil {
-		// TODO: How should we handle errors?
-		panic(err)
+		panic(convertError{err})
 	}
 
 	return &ast.CallStmt{
@@ -1020,7 +1019,7 @@ func convertCreateEnumStmt(n *pg.CreateEnumStmt) *ast.CreateEnumStmt {
 	}
 	rel, err := parseRelationFromNodes(n.TypeName)
 	if err != nil {
-		panic(err)
+		panic(convertError{err})
 	}
 	return &ast.CreateEnumStmt{
 		TypeName: rel.TypeName(),
@@ -1092,7 +1091,7 @@ func convertCreateFunctionStmt(n *pg.CreateFunctionStmt) *ast.CreateFunctionStmt
 	}
 	rel, err := parseRelationFromNodes(n.Funcname)
 	if err != nil {
-		panic(err)
+		panic(convertError{err})
 	}
 	return &ast.CreateFunctionStmt{
 		Replace:    n.Replace,
@@ -1627,8 +1626,7 @@ func convertFuncCall(n *pg.FuncCall) *ast.FuncCall {
 	}
 	rel, err := parseRelationFromNodes(n.Funcname)
 	if err != nil {
-		// TODO: How should we handle errors?
-		panic(err)
+		panic(convertError{err})
 	}
 	return &ast.FuncCall{
 		Func:           rel.FuncName(),
@@ -1827,6 +1825,7 @@ func convertInsertStmt(n *pg.InsertStmt) *ast.InsertStmt {
 		Relation:          convertRangeVar(n.Relation),
 		Cols:              convertSlice(n.Cols),
 		SelectStmt:        convertNode(n.SelectStmt),
+		DefaultValues:     n.SelectStmt == nil,
 		OnConflictClause:  convertOnConflictClause(n.OnConflictClause),
 		ReturningList:     convertSlice(n.ReturningClause.GetExprs()),
 		ReturningOldAlias: oldAlias,
@@ -2215,6 +2214,49 @@ func convertQuery(n *pg.Query) *ast.Query {
 	}
 }
 
+// convertRangeFunctions converts the functions of a FROM item, each a pair of
+// the call and its column definitions. PostgreSQL's parse analysis reads
+// unnest(a, b) there as ROWS FROM (unnest(a), unnest(b)), and so does this:
+// more than one function without IsRowsfrom is an unnest that was written as a
+// single call.
+func convertRangeFunctions(n *pg.RangeFunction) *ast.List {
+	list := convertSlice(n.Functions)
+	if n.IsRowsfrom || len(list.Items) != 1 || len(n.Coldeflist) > 0 {
+		return list
+	}
+	pair, ok := list.Items[0].(*ast.List)
+	if !ok || len(pair.Items) == 0 {
+		return list
+	}
+	call, ok := pair.Items[0].(*ast.FuncCall)
+	if !ok || !isMultiUnnest(call) {
+		return list
+	}
+	out := &ast.List{}
+	for _, arg := range call.Args.Items {
+		one := *call
+		one.Args = &ast.List{Items: []ast.Node{arg}}
+		items := append([]ast.Node{&one}, pair.Items[1:]...)
+		out.Items = append(out.Items, &ast.List{Items: items})
+	}
+	return out
+}
+
+// isMultiUnnest reports whether a call is an unqualified unnest of several
+// arrays with none of the decoration that keeps PostgreSQL from splitting it.
+func isMultiUnnest(call *ast.FuncCall) bool {
+	_, unfiltered := call.AggFilter.(*ast.TODO)
+	return len(call.Funcname.Items) == 1 &&
+		call.Func.Name == "unnest" &&
+		len(call.Args.Items) > 1 &&
+		len(call.AggOrder.Items) == 0 &&
+		unfiltered &&
+		call.Over == nil &&
+		!call.AggStar &&
+		!call.AggDistinct &&
+		!call.FuncVariadic
+}
+
 func convertRangeFunction(n *pg.RangeFunction) *ast.RangeFunction {
 	if n == nil {
 		return nil
@@ -2223,7 +2265,7 @@ func convertRangeFunction(n *pg.RangeFunction) *ast.RangeFunction {
 		Lateral:    n.Lateral,
 		Ordinality: n.Ordinality,
 		IsRowsfrom: n.IsRowsfrom,
-		Functions:  convertSlice(n.Functions),
+		Functions:  convertRangeFunctions(n),
 		Alias:      convertAlias(n.Alias),
 		Coldeflist: convertSlice(n.Coldeflist),
 	}
@@ -2565,7 +2607,7 @@ func convertSelectStmt(n *pg.SelectStmt) *ast.SelectStmt {
 	}
 	op, err := convertSetOperation(n.Op)
 	if err != nil {
-		panic(err)
+		panic(convertError{err})
 	}
 	return &ast.SelectStmt{
 		DistinctClause: convertSlice(n.DistinctClause),
@@ -2595,7 +2637,7 @@ func convertSetOperationStmt(n *pg.SetOperationStmt) *ast.SetOperationStmt {
 	}
 	op, err := convertSetOperation(n.Op)
 	if err != nil {
-		panic(err)
+		panic(convertError{err})
 	}
 	return &ast.SetOperationStmt{
 		Op:            op,
@@ -2663,7 +2705,7 @@ func convertSubLink(n *pg.SubLink) *ast.SubLink {
 	}
 	slt, err := convertSubLinkType(n.SubLinkType)
 	if err != nil {
-		panic(err)
+		panic(convertError{err})
 	}
 	return &ast.SubLink{
 		Xpr:         convertNode(n.Xpr),
@@ -2682,7 +2724,7 @@ func convertSubPlan(n *pg.SubPlan) *ast.SubPlan {
 	}
 	slt, err := convertSubLinkType(n.SubLinkType)
 	if err != nil {
-		panic(err)
+		panic(convertError{err})
 	}
 	return &ast.SubPlan{
 		Xpr:               convertNode(n.Xpr),

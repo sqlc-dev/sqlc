@@ -36,7 +36,7 @@ func (s signature) args(narg int) []dialect.Arg {
 	required := minArgs(narg)
 	n := max(required, len(s.Args))
 	args := make([]dialect.Arg, 0, n+1)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		args = append(args, dialect.Arg{Type: s.argType(i), HasDefault: i >= required})
 	}
 	tail := s.Variadic
@@ -67,6 +67,12 @@ var inlineReturns = map[string]string{
 // 'subsec' modifier.
 var realResults = map[string]bool{
 	"unixepoch": true,
+}
+
+// outputFor names the type a function converts from SQLite's internal format
+// to one clients can read, which SQLite documents rather than reports.
+var outputFor = map[string]string{
+	"json": "jsonb",
 }
 
 // omitted are functions the dialect leaves out: ones that exist for their

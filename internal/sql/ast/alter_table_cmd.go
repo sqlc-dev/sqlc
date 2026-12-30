@@ -8,6 +8,8 @@ const (
 	AT_DropColumn
 	AT_DropNotNull
 	AT_SetNotNull
+	AT_SetComment
+	AT_SetColumnComment
 )
 
 type AlterTableType int
@@ -24,6 +26,10 @@ func (t AlterTableType) String() string {
 		return "DropNotNull"
 	case AT_SetNotNull:
 		return "SetNotNull"
+	case AT_SetComment:
+		return "SetComment"
+	case AT_SetColumnComment:
+		return "SetColumnComment"
 	default:
 		return "Unknown"
 	}
@@ -38,6 +44,9 @@ type AlterTableCmd struct {
 	Newowner  *RoleSpec      `json:"newowner,omitempty"`
 	Behavior  DropBehavior   `json:"behavior"`
 	MissingOk bool           `json:"missing_ok"`
+	// Comment is what AT_SetComment says about the table, or
+	// AT_SetColumnComment about the column Name.
+	Comment *string `json:"comment,omitempty"`
 }
 
 func (n *AlterTableCmd) Pos() int {

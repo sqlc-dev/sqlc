@@ -16,31 +16,28 @@ func Prepare(cat *core.Catalog, stmt ast.Node) (core.PrepareResult, error) {
 		params: map[int]core.Parameter{},
 		stars:  &[]core.StarExpansion{},
 	}
-	switch s := stmt.(type) {
-	case *ast.SelectStmt:
-		if err := a.analyzeSelect(s); err != nil {
-			return core.PrepareResult{}, err
-		}
-		a.command = core.CommandSelect
-	case *ast.InsertStmt:
-		if err := a.analyzeInsert(s); err != nil {
-			return core.PrepareResult{}, err
-		}
-		a.command = core.CommandInsert
-	case *ast.UpdateStmt:
-		if err := a.analyzeUpdate(s); err != nil {
-			return core.PrepareResult{}, err
-		}
-		a.command = core.CommandUpdate
-	case *ast.DeleteStmt:
-		if err := a.analyzeDelete(s); err != nil {
-			return core.PrepareResult{}, err
-		}
-		a.command = core.CommandDelete
-	default:
-		return core.PrepareResult{}, fmt.Errorf("analyzer: unsupported statement %T", stmt)
+	if err := a.analyze(stmt); err != nil {
+		return core.PrepareResult{}, err
 	}
 	return a.result(), nil
+}
+
+func (a *analyzer) analyze(stmt ast.Node) error {
+	switch s := stmt.(type) {
+	case *ast.SelectStmt:
+		a.command = core.CommandSelect
+		return a.analyzeSelect(s)
+	case *ast.InsertStmt:
+		a.command = core.CommandInsert
+		return a.analyzeInsert(s)
+	case *ast.UpdateStmt:
+		a.command = core.CommandUpdate
+		return a.analyzeUpdate(s)
+	case *ast.DeleteStmt:
+		a.command = core.CommandDelete
+		return a.analyzeDelete(s)
+	}
+	return fmt.Errorf("analyzer: unsupported statement %T", stmt)
 }
 
 type analyzer struct {
@@ -65,6 +62,10 @@ type analyzer struct {
 	// resolving guards against an alias that refers to itself.
 	resolving map[string]bool
 
+	// into are the columns an INSERT puts this query's result in, in order. A
+	// placeholder selected directly stands for the value of one.
+	into []exprType
+
 	// stars are the expansions every star in the statement asked for, shared
 	// with the analyzers of the queries nested in it so one statement reports
 	// all of them.
@@ -78,17 +79,21 @@ func (a *analyzer) recordStar(s core.StarExpansion) {
 	*a.stars = append(*a.stars, s)
 }
 
-// subquery analyzes a nested SELECT. It shares the parameter set, so a
-// placeholder inside the subquery is reported with the rest, and it sees this
+// nested is the analyzer of a statement inside this one. It shares the parameter set, so a
+// placeholder inside the statement is reported with the rest, and it sees this
 // query's scope, so a correlated reference resolves.
-func (a *analyzer) subquery(s *ast.SelectStmt) (*analyzer, error) {
-	sub := &analyzer{
+func (a *analyzer) nested() *analyzer {
+	return &analyzer{
 		cat:    a.cat,
 		params: a.params,
 		outer:  a.scope,
 		ctes:   a.ctes,
 		stars:  a.stars,
 	}
+}
+
+func (a *analyzer) subquery(s *ast.SelectStmt) (*analyzer, error) {
+	sub := a.nested()
 	if err := sub.analyzeSelect(s); err != nil {
 		return nil, err
 	}
@@ -224,6 +229,9 @@ func (a *analyzer) analyzeSelect(s *ast.SelectStmt) error {
 		if !ok {
 			continue
 		}
+		if pr, ok := rt.Val.(*ast.ParamRef); ok {
+			a.inferInserted(pr, len(a.columns))
+		}
 		if err := a.projectTarget(rt); err != nil {
 			return err
 		}
@@ -261,10 +269,61 @@ func (a *analyzer) typeLimit(n ast.Node) error {
 	return err
 }
 
+// inferInserted gives a placeholder selected as the result column at index i
+// the type and the name of the column it is inserted into.
+func (a *analyzer) inferInserted(pr *ast.ParamRef, i int) {
+	if i < len(a.into) {
+		a.inferParam(pr, a.into[i])
+	}
+}
+
 func (a *analyzer) typeValuesLists(l *ast.List) error {
-	for _, row := range listItems(l) {
-		if _, err := a.typeExpr(row); err != nil {
-			return err
+	var colTypes []exprType
+	for rowIdx, row := range listItems(l) {
+		rowList, ok := row.(*ast.List)
+		if !ok {
+			if _, err := a.typeExpr(row); err != nil {
+				return err
+			}
+			continue
+		}
+		items := listItems(rowList)
+		if rowIdx == 0 {
+			colTypes = make([]exprType, len(items))
+		}
+		for i, item := range items {
+			if pr, ok := item.(*ast.ParamRef); ok {
+				a.inferInserted(pr, i)
+			}
+			t, err := a.typeExpr(item)
+			if err != nil {
+				return err
+			}
+			if i >= len(colTypes) {
+				continue
+			}
+			if rowIdx == 0 {
+				colTypes[i] = t
+			} else {
+				if colTypes[i].typeOID == 0 && colTypes[i].expr == nil {
+					colTypes[i].typeOID = t.typeOID
+					colTypes[i].expr = t.expr
+				}
+				colTypes[i].nullable = colTypes[i].nullable || t.nullable
+			}
+		}
+	}
+	if len(colTypes) > 0 {
+		a.columns = make([]core.Column, len(colTypes))
+		for i, t := range colTypes {
+			col := core.Column{
+				Name:    fmt.Sprintf("column%d", i+1),
+				TypeOID: t.typeOID,
+				NotNull: !t.nullable,
+			}
+			col.DataType, col.IsArray = a.typeNameOf(t)
+			col.Type = a.typeExprOf(t)
+			a.columns[i] = col
 		}
 	}
 	return nil
@@ -273,11 +332,12 @@ func (a *analyzer) typeValuesLists(l *ast.List) error {
 // analyzeSetOperation types both sides of UNION, INTERSECT or EXCEPT and
 // reports the first branch's columns, the way the databases name the result.
 func (a *analyzer) analyzeSetOperation(s *ast.SelectStmt) error {
-	left, err := a.subquery(s.Larg)
-	if err != nil {
+	left, right := a.nested(), a.nested()
+	left.into, right.into = a.into, a.into
+	if err := left.analyzeSelect(s.Larg); err != nil {
 		return err
 	}
-	if _, err := a.subquery(s.Rarg); err != nil {
+	if err := right.analyzeSelect(s.Rarg); err != nil {
 		return err
 	}
 	a.columns = left.columns
@@ -296,15 +356,18 @@ func (a *analyzer) bindCTEs(with *ast.WithClause) error {
 		if !ok || cte.Ctename == nil {
 			continue
 		}
-		sel, ok := cte.Ctequery.(*ast.SelectStmt)
-		if !ok {
+		// An INSERT, UPDATE or DELETE defines a relation of the columns it
+		// returns.
+		sub := a.nested()
+		switch cte.Ctequery.(type) {
+		case *ast.SelectStmt, *ast.InsertStmt, *ast.UpdateStmt, *ast.DeleteStmt:
+			if err := sub.analyze(cte.Ctequery); err != nil {
+				return fmt.Errorf("with %s: %w", *cte.Ctename, err)
+			}
+		default:
 			continue
 		}
-		cols, err := a.subqueryColumns(sel)
-		if err != nil {
-			return fmt.Errorf("with %s: %w", *cte.Ctename, err)
-		}
-		rel := derivedRel(*cte.Ctename, cols)
+		rel := derivedRel(*cte.Ctename, sub.columns)
 		renameColumns(&rel, cte.Aliascolnames)
 		if a.ctes == nil {
 			a.ctes = map[string]scopeRel{}

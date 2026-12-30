@@ -273,7 +273,7 @@ func parseType(decl string) *analysis.TypeExpr {
 	if strings.TrimSpace(args) == "" {
 		return t
 	}
-	for _, a := range strings.Split(args, ",") {
+	for a := range strings.SplitSeq(args, ",") {
 		a = strings.TrimSpace(a)
 		switch {
 		case strings.HasPrefix(a, "'") && strings.HasSuffix(a, "'") && len(a) >= 2:

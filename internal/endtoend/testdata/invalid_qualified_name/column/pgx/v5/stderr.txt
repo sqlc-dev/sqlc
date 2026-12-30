@@ -1,0 +1,2 @@
+# package querytest
+query.sql:2:23: invalid column reference: w.x.y.z

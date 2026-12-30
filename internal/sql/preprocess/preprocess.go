@@ -14,6 +14,7 @@ package preprocess
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sqlc-dev/sqlc/internal/config"
@@ -47,10 +48,8 @@ type EmbedSet []*Embed
 // could identify the node.
 func (es EmbedSet) Find(locations ...int) (*Embed, bool) {
 	for _, e := range es {
-		for _, loc := range locations {
-			if loc == e.Location {
-				return e, true
-			}
+		if slices.Contains(locations, e.Location) {
+			return e, true
 		}
 	}
 	return nil, false
@@ -216,6 +215,7 @@ func Dialected(d Dialect, src string) *Result {
 		}
 
 		stmt.Dollar, stmt.ParamErr = validatePlaceholders(occs)
+		d := d.forStatement(occs)
 		stmt.Params = number(d, occs)
 		stmt.Numbers = map[int]int{}
 
@@ -313,6 +313,23 @@ func validatePlaceholders(occs []occurrence) (dollar bool, err error) {
 		}
 	}
 	return !unnumbered, nil
+}
+
+// forStatement returns the dialect to rewrite a single statement with. SQLite
+// gives a bare "?" the number after the largest one before it, so it can't be
+// combined with the "?1" a named parameter becomes. A statement that has one
+// binds every parameter by position instead.
+func (d Dialect) forStatement(occs []occurrence) Dialect {
+	if d.Style != StyleOrdinal {
+		return d
+	}
+	for _, occ := range occs {
+		if occ.kind == kindNative && !occ.explicit {
+			d.Style = StyleQuestion
+			break
+		}
+	}
+	return d
 }
 
 // number assigns a placeholder number to every occurrence and builds the

@@ -68,6 +68,9 @@ func (p paramSearch) Visit(node ast.Node) astutils.Visitor {
 		if n.LimitCount != nil {
 			p.limitCount = n.LimitCount
 		}
+		if n.LimitOffset != nil {
+			p.limitOffset = n.LimitOffset
+		}
 
 	case *ast.FuncCall:
 		p.parent = node
@@ -89,6 +92,9 @@ func (p paramSearch) Visit(node ast.Node) astutils.Visitor {
 				}
 				*p.refs = append(*p.refs, paramRef{parent: n.Cols.Items[i], ref: ref, rv: n.Relation})
 				p.seen[ref.Location] = struct{}{}
+			}
+			if s.ValuesLists == nil {
+				break
 			}
 			for _, item := range s.ValuesLists.Items {
 				vl, ok := item.(*ast.List)
@@ -131,6 +137,9 @@ func (p paramSearch) Visit(node ast.Node) astutils.Visitor {
 		}
 		if n.LimitCount != nil {
 			p.limitCount = n.LimitCount
+		}
+		if n.LimitOffset != nil {
+			p.limitOffset = n.LimitOffset
 		}
 
 	case *ast.RangeVar:
