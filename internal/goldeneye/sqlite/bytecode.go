@@ -312,7 +312,7 @@ func (t *tracer) key(cursor, start, n int) {
 
 func (t *tracer) span(start, n int) []int {
 	regs := make([]int, 0, max(n, 0))
-	for i := 0; i < n; i++ {
+	for i := range n {
 		regs = append(regs, start+i)
 	}
 	return regs

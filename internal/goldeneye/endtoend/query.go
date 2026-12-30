@@ -48,7 +48,7 @@ func ParseQueries(src string) ([]Query, error) {
 		queries = append(queries, *cur)
 		return nil
 	}
-	for _, line := range strings.Split(src, "\n") {
+	for line := range strings.SplitSeq(src, "\n") {
 		if m := headerRe.FindStringSubmatch(line); m != nil {
 			if err := flush(); err != nil {
 				return nil, err

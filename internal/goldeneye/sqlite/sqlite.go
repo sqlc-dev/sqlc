@@ -92,8 +92,7 @@ func query(ctx context.Context, binary, sql string, rows any) error {
 	cmd := exec.CommandContext(ctx, binary, "-json", "-bail", ":memory:", sql)
 	out, err := cmd.Output()
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			return fmt.Errorf("sqlite3: %s: %s", err, bytes.TrimSpace(exit.Stderr))
 		}
 		return fmt.Errorf("sqlite3: %w", err)
@@ -162,8 +161,7 @@ func isWindowFunction(ctx context.Context, binary string, row functionRow) (bool
 	if strings.Contains(stderr.String(), "misuse of window function") {
 		return true, nil
 	}
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
+	if _, ok := errors.AsType[*exec.ExitError](err); ok {
 		return false, nil
 	}
 	return false, fmt.Errorf("sqlite3: %w", err)
@@ -287,11 +285,12 @@ func (g *generator) functions(s *shell, base bool) ([]dialect.Function, error) {
 			isNullable = empty[o.row.key()] == "null"
 		}
 		fn := dialect.Function{
-			Name:     o.row.Name,
-			Kind:     o.kind,
-			Args:     o.sig.args(o.row.NArg),
-			Returns:  o.sig.Returns,
-			Nullable: isNullable,
+			Name:      o.row.Name,
+			Kind:      o.kind,
+			Args:      o.sig.args(o.row.NArg),
+			Returns:   o.sig.Returns,
+			Nullable:  isNullable,
+			OutputFor: outputFor[o.row.Name],
 		}
 		funcs = append(funcs, fn)
 		// A function that returns an integer for an integer and a real for
@@ -341,12 +340,11 @@ func overNoRows(ctx context.Context, binary string, overloads []overload) (map[s
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		var exit *exec.ExitError
-		if !errors.As(err, &exit) {
+		if _, ok := errors.AsType[*exec.ExitError](err); !ok {
 			return nil, fmt.Errorf("sqlite3: %w", err)
 		}
 	}
-	for _, line := range strings.Split(strings.TrimSpace(stdout.String()), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(stdout.String()), "\n") {
 		key, typ, ok := strings.Cut(line, "|")
 		if ok {
 			results[key] = typ

@@ -1135,6 +1135,13 @@ func dataTypeName(ref tsql.DataTypeReference) *ast.TypeName {
 		return out
 	case *tsql.XmlDataTypeReference:
 		return &ast.TypeName{Name: "xml"}
+	case *tsql.VectorDataTypeReference:
+		out := &ast.TypeName{Name: "vector"}
+		if t.Dimension != nil {
+			n, _ := strconv.ParseInt(t.Dimension.Value, 10, 64)
+			out.Typmods = appendTypmod(out.Typmods, &ast.A_Const{Val: &ast.Integer{Ival: n}})
+		}
+		return out
 	case *tsql.UserDataTypeReference:
 		if t.Name != nil && t.Name.BaseIdentifier != nil {
 			name := identifierValue(t.Name.BaseIdentifier)

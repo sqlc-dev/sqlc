@@ -90,7 +90,7 @@ func statements(migrations []string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, q := range strings.Split(string(blob), ";") {
+		for q := range strings.SplitSeq(string(blob), ";") {
 			if strings.TrimSpace(q) == "" {
 				continue
 			}

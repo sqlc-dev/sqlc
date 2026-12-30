@@ -2,6 +2,7 @@ package analyzer
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/sqlc-dev/sqlc/internal/core"
 	"github.com/sqlc-dev/sqlc/internal/sql/ast"
@@ -14,6 +15,9 @@ type scope struct {
 type scopeRel struct {
 	alias    string
 	classOID int64
+	// qualified is set for a relation whose columns are only found under its
+	// name, as the row an upsert calls excluded is.
+	qualified bool
 	// cols is the catalog's column list, held as-is rather than copied into a
 	// scope-local column type.
 	cols []core.ClassColumn
@@ -83,20 +87,55 @@ func (a *analyzer) appendFromItem(sc *scope, item ast.Node) error {
 	}
 }
 
-// bindRangeFunction binds a function called in FROM. A set-returning function
-// stands in for a relation of a single column named after it.
+// bindRangeFunction binds the functions called in a FROM item, usually one. A
+// set-returning function stands in for a relation of a single column named
+// after it, and ROWS FROM puts the columns of several side by side.
 func (a *analyzer) bindRangeFunction(rf *ast.RangeFunction) (scopeRel, error) {
-	call := findFuncCall(rf.Functions)
-	if call == nil {
+	functions := listItems(rf.Functions)
+	if len(functions) == 0 {
 		return scopeRel{}, fmt.Errorf("range function: no function call")
 	}
+	rel := scopeRel{cols: make([]core.ClassColumn, 0, len(functions))}
+	for _, item := range functions {
+		call := findFuncCall(&ast.List{Items: []ast.Node{item}})
+		if call == nil {
+			return scopeRel{}, fmt.Errorf("range function: no function call")
+		}
+		col, err := a.rangeFunctionColumn(call)
+		if err != nil {
+			return scopeRel{}, err
+		}
+		// Results of different lengths are padded with NULLs.
+		if len(functions) > 1 {
+			col.NotNull = false
+		}
+		rel.cols = append(rel.cols, col)
+	}
+	rel.alias = rel.cols[0].Name
+
+	if rf.Alias != nil {
+		// The alias of a single function names its column too, as
+		// "unnest(tags) AS tag" does.
+		if rf.Alias.Aliasname != nil && *rf.Alias.Aliasname != "" {
+			rel.alias = *rf.Alias.Aliasname
+			if len(functions) == 1 {
+				rel.cols[0].Name = rel.alias
+			}
+		}
+		renameColumns(&rel, rf.Alias.Colnames)
+	}
+	return rel, nil
+}
+
+// rangeFunctionColumn is the column a function called in FROM yields.
+func (a *analyzer) rangeFunctionColumn(call *ast.FuncCall) (core.ClassColumn, error) {
 	name := funcCallName(call)
 	overloads, err := a.cat.FindProcs(name, nil)
 	if err != nil {
-		return scopeRel{}, err
+		return core.ClassColumn{}, err
 	}
 	if len(overloads) == 0 {
-		return scopeRel{}, fmt.Errorf("unknown function %q", name)
+		return core.ClassColumn{}, fmt.Errorf("unknown function %q", name)
 	}
 
 	// The arguments are typed against the scope built so far, which is what
@@ -105,24 +144,14 @@ func (a *analyzer) bindRangeFunction(rf *ast.RangeFunction) (scopeRel, error) {
 	// strings.
 	t, err := a.typeFuncCall(call)
 	if err != nil {
-		return scopeRel{}, err
+		return core.ClassColumn{}, err
 	}
-
-	// The relation's alias names its single column too, as "unnest(tags)
-	// AS tag" does.
-	colName := name
-	rel := scopeRel{alias: name}
-	if rf.Alias != nil && rf.Alias.Aliasname != nil && *rf.Alias.Aliasname != "" {
-		rel.alias = *rf.Alias.Aliasname
-		colName = rel.alias
-	}
-	col := core.ClassColumn{Name: colName, TypeOID: t.typeOID, Type: t.expr, NotNull: !t.nullable}
+	col := core.ClassColumn{Name: name, TypeOID: t.typeOID, Type: t.expr, NotNull: !t.nullable}
 	if t.typeOID == 0 && t.expr == nil {
 		p := overloads[0]
 		col.TypeOID, col.NotNull = p.ReturnTypeOID, !p.ReturnNullable
 	}
-	rel.cols = []core.ClassColumn{col}
-	return rel, nil
+	return col, nil
 }
 
 func findFuncCall(l *ast.List) *ast.FuncCall {
@@ -169,8 +198,14 @@ func (a *analyzer) bindRangeVar(rv *ast.RangeVar) (scopeRel, error) {
 	// A WITH clause defines a relation that shadows nothing but is not in the
 	// catalog, so it is resolved before one.
 	if cte, ok := a.ctes[relName]; ok && (rv.Schemaname == nil || *rv.Schemaname == "") {
-		if rv.Alias != nil && rv.Alias.Aliasname != nil && *rv.Alias.Aliasname != "" {
-			cte.alias = *rv.Alias.Aliasname
+		if rv.Alias != nil {
+			if rv.Alias.Aliasname != nil && *rv.Alias.Aliasname != "" {
+				cte.alias = *rv.Alias.Aliasname
+			}
+			if rv.Alias.Colnames != nil && len(rv.Alias.Colnames.Items) > 0 {
+				cte.cols = slices.Clone(cte.cols)
+				renameColumns(&cte, rv.Alias.Colnames)
+			}
 		}
 		return cte, nil
 	}
@@ -203,6 +238,10 @@ func (a *analyzer) bindRangeVar(rv *ast.RangeVar) (scopeRel, error) {
 		return scopeRel{}, err
 	}
 	rel.cols = cols
+	if rv.Alias != nil && rv.Alias.Colnames != nil && len(rv.Alias.Colnames.Items) > 0 {
+		rel.cols = slices.Clone(rel.cols)
+		renameColumns(&rel, rv.Alias.Colnames)
+	}
 	return rel, nil
 }
 
@@ -232,6 +271,9 @@ func (s *scope) resolveColumn(relation, column string) (rel scopeRel, col core.C
 	found := 0
 	for _, r := range s.rels {
 		if relation != "" && r.alias != relation {
+			continue
+		}
+		if relation == "" && r.qualified {
 			continue
 		}
 		for _, c := range r.cols {

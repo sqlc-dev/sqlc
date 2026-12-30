@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/sqlc-dev/sqlc/internal/core"
@@ -11,11 +12,19 @@ import (
 // expandCore rewrites the stars in a query's text with the columns the core
 // analyzer resolved them to. The analyzer has already walked the statement and
 // its subqueries, so there is nothing left to look up here: what remains is
-// deciding how each name is written, which is the engine's business and not
-// the core's.
-func (c *Compiler) expandCore(raw *ast.RawStmt, stars []core.StarExpansion) []source.Edit {
+// deciding how each name is written, which the dialect says.
+func (c *Compiler) expandCore(raw *ast.RawStmt, stars []core.StarExpansion) ([]source.Edit, error) {
 	if len(stars) == 0 {
-		return nil
+		return nil, nil
+	}
+	outputFunctions, err := c.coreCatalog.OutputFunctions()
+	if err != nil {
+		return nil, err
+	}
+	idents := identWriter{
+		quoteChar:    c.coreCatalog.IdentifierQuote(),
+		unquotedCase: c.coreCatalog.UnquotedIdentifierCase(),
+		isReserved:   c.parser.IsReservedKeyword,
 	}
 	edits := make([]source.Edit, 0, len(stars))
 	seen := make(map[int]bool, len(stars))
@@ -49,28 +58,70 @@ func (c *Compiler) expandCore(raw *ast.RawStmt, stars []core.StarExpansion) []so
 			if star.Alias != "" {
 				cname = star.Alias
 			}
-			cname = c.quoteIdent(cname)
+			cname = idents.write(cname)
 			if scope != "" {
-				cname = c.quoteIdent(scope) + "." + cname
+				cname = idents.write(scope) + "." + cname
 			}
 			if counts[cname] > 1 {
-				cname = c.quoteIdent(col.Relation) + "." + cname
+				cname = idents.write(col.Relation) + "." + cname
 			}
 
-			// This is important for SQLite in particular which needs to wrap
-			// jsonb column values with `json(colname)` so they're in a publicly
-			// usable format (i.e. not jsonb).
-			cols = append(cols, c.selector.ColumnExpr(cname, &Column{
-				Name:     col.Name,
-				DataType: col.DataType,
-			}))
+			// A dialect can store a type in a form clients can't read, as
+			// SQLite does jsonb, and names the function that converts it.
+			if fn, ok := outputFunctions[strings.ToLower(col.DataType)]; ok {
+				cname = fn + "(" + cname + ")"
+			}
+			cols = append(cols, cname)
 		}
 
 		edits = append(edits, source.Edit{
 			Location: star.Location - raw.StmtLocation,
-			OldFunc:  c.starOldFunc(star.Fields),
+			OldFunc:  idents.measure(star.Fields),
 			New:      strings.Join(cols, ", "),
 		})
 	}
-	return edits
+	return edits, nil
+}
+
+var lowerCaseIdent = regexp.MustCompile(`^[a-z_][a-z0-9_$]*$`)
+
+// identWriter writes identifiers the way the dialect does.
+type identWriter struct {
+	quoteChar string
+	// unquotedCase is the case an unquoted identifier is folded to, if any.
+	unquotedCase string
+	isReserved   func(string) bool
+}
+
+func (w identWriter) quote(ident string) string {
+	return w.quoteChar + ident + w.quoteChar
+}
+
+// write quotes an identifier that would not be read back as itself bare: a
+// reserved word, or a name that isn't in the case the dialect folds to.
+func (w identWriter) write(ident string) string {
+	if w.isReserved(ident) || (w.unquotedCase == "lower" && !lowerCaseIdent.MatchString(ident)) {
+		return w.quote(ident)
+	}
+	return ident
+}
+
+// measure returns a function that says how much of the query text a star
+// reference occupies, whether or not each of its parts was written quoted, so
+// that an edit replaces the reference and nothing else.
+func (w identWriter) measure(parts []string) func(string) int {
+	return func(s string) int {
+		length := 0
+		for i, part := range parts {
+			if i > 0 {
+				length++
+			}
+			if quoted := w.quote(part); part != "*" && strings.HasPrefix(s[length:], quoted) {
+				length += len(quoted)
+			} else {
+				length += len(part)
+			}
+		}
+		return length
+	}
 }

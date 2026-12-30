@@ -13,7 +13,7 @@ type InsertStmt struct {
 	ReturningList        *List                 `json:"returning_list,omitempty"`
 	WithClause           *WithClause           `json:"with_clause,omitempty"`
 	Override             OverridingKind        `json:"override"`
-	DefaultValues        bool                  `json:"default_values"` // SQLite-specific: INSERT INTO ... DEFAULT VALUES
+	DefaultValues        bool                  `json:"default_values"` // INSERT INTO ... DEFAULT VALUES
 	// PostgreSQL 18 RETURNING WITH (OLD AS ..., NEW AS ...) aliases
 	ReturningOldAlias string `json:"returning_old_alias"`
 	ReturningNewAlias string `json:"returning_new_alias"`

@@ -253,7 +253,7 @@ func analyzeExec(ctx context.Context, l local, script, sql string, phs []placeho
 		if strings.TrimSpace(m[2]) == "" {
 			targets = all
 		} else {
-			for _, name := range strings.Split(m[2], ",") {
+			for name := range strings.SplitSeq(m[2], ",") {
 				targets = append(targets, byName[strings.Trim(strings.TrimSpace(name), "`\"")])
 			}
 		}

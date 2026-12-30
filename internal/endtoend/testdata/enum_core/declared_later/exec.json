@@ -1,0 +1,9 @@
+{
+  "command": "generate",
+  "env": {
+    "SQLCEXPERIMENT": "coreanalyzer"
+  },
+  "meta": {
+    "invalid_schema": true
+  }
+}

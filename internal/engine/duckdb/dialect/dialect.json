@@ -1,6 +1,7 @@
 {
   "dialect": "duckdb",
   "default_schema": "main",
+  "drop_type_cascade": "table",
   "const": {
     "integer": "integer",
     "float": "double",

@@ -1,0 +1,1 @@
+CREATE TABLE worklogs (id INTEGER PRIMARY KEY, started_at TIMESTAMP NOT NULL, finished_at TIMESTAMP NOT NULL);

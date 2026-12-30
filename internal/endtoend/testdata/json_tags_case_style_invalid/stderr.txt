@@ -1,0 +1,2 @@
+# package querytest
+error generating code: invalid options: unsupported json_tags_case_style: "kebab"

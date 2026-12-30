@@ -26,7 +26,24 @@ type ProcSpec struct {
 	ReturnTemplate string
 	Strict         bool
 	VariadicKind   string
-	Args           []ProcArg
+	// OutputFor names the type whose stored form this function converts to
+	// one clients can read.
+	OutputFor string
+	Args      []ProcArg
+}
+
+// OutputFunctions maps a type, in lower case, to the function that converts
+// its stored form to one clients can read.
+func (c *Catalog) OutputFunctions() (map[string]string, error) {
+	rows, err := c.q.ListOutputFunctions(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("output functions: %w", err)
+	}
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		out[r.OutputFor] = r.Name
+	}
+	return out, nil
 }
 
 // The proc table stores nullability as one integer: 0 leaves it to the
@@ -63,6 +80,7 @@ func (c *Catalog) CreateProc(p ProcSpec) (int64, error) {
 		ReturnTemplate: p.ReturnTemplate,
 		Strict:         boolToInt64(p.Strict),
 		VariadicKind:   p.VariadicKind,
+		OutputFor:      strings.ToLower(p.OutputFor),
 	})
 	if err != nil {
 		return 0, fmt.Errorf("create proc %q: %w", p.Name, err)

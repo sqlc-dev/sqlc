@@ -68,19 +68,19 @@ func (a *analyzer) partners(ctx context.Context, batch string) (map[string]colum
 		return nil, fmt.Errorf("showplan: %w", err)
 	}
 	defer rows.Close()
-	var blob string
+	var blob strings.Builder
 	for rows.Next() {
 		var s string
 		if err := rows.Scan(&s); err != nil {
 			return nil, err
 		}
-		blob += s
+		blob.WriteString(s)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	p := &plan{defined: map[string]*node{}}
-	if err := xml.Unmarshal([]byte(blob), &p.root); err != nil {
+	if err := xml.Unmarshal([]byte(blob.String()), &p.root); err != nil {
 		return nil, fmt.Errorf("showplan: %w", err)
 	}
 	p.collectDefined(&p.root)

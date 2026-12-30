@@ -8,7 +8,7 @@
 {"name":"date","category":"D"}
 {"name":"decimal","category":"N","aliases":["dec","numeric"]}
 {"name":"double","category":"N","aliases":["float8"]}
-{"name":"enum","category":"U"}
+{"name":"enum","category":"U","enum":true}
 {"name":"float","category":"N","aliases":["float4","real"]}
 {"name":"geometry","category":"U"}
 {"name":"hugeint","category":"N","aliases":["int128"]}

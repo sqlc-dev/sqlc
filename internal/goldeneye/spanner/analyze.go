@@ -384,7 +384,7 @@ func parseType(s string) *analysis.TypeExpr {
 	if args == "" {
 		return t
 	}
-	for _, arg := range strings.Split(args, ",") {
+	for arg := range strings.SplitSeq(args, ",") {
 		arg = strings.TrimSpace(arg)
 		if n, err := strconv.ParseInt(arg, 10, 64); err == nil {
 			t.Args = append(t.Args, analysis.TypeArg{Int: &n})
@@ -624,7 +624,7 @@ func (a *analyzer) written(sql, table, operation string) []string {
 			return cols
 		}
 		var cols []string
-		for _, c := range strings.Split(m[1], ",") {
+		for c := range strings.SplitSeq(m[1], ",") {
 			cols = append(cols, strings.Trim(strings.TrimSpace(c), "`"))
 		}
 		return cols

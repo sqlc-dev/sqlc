@@ -40,8 +40,16 @@
  FROM authors
  WHERE id > $1;
  
-@@ -30,4 +30,4 @@
+@@ -30,10 +30,10 @@
  SELECT name FROM authors WHERE name = @slug AND @filter::bool;
+ 
+ -- name: ArrayOperators :many
+-select name from authors where id = any(@ids::bigint[]) and id <> all(@skip_ids::bigint[]);
++SELECT name FROM authors WHERE id = ANY(@ids::bigint[]) AND id <> ALL(@skip_ids::bigint[]);
+ 
+ -- name: ArrayPatterns :many
+-select name from authors where name like any($1::text[]) and name not like all($2::text[]) and bio ilike any($3::text[]) and bio not ilike all($4::text[]);
++SELECT name FROM authors WHERE name LIKE ANY($1::text[]) AND name NOT LIKE ALL($2::text[]) AND bio ILIKE ANY($3::text[]) AND bio NOT ILIKE ALL($4::text[]);
  
  -- name: DeleteAuthor :exec
 -DELETE FROM authors WHERE id = @id

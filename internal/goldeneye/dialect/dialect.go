@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -72,6 +73,9 @@ type Function struct {
 	// NeverNull marks a result that is never NULL even when an argument
 	// is, in a dialect that propagates nullability.
 	NeverNull bool `json:"never_null,omitempty"`
+	// OutputFor names a type whose stored form clients can't read and that
+	// this function converts to one they can.
+	OutputFor string `json:"output_for,omitempty"`
 }
 
 // Arg is one of a function's parameters. Mode is 'i'n, 'o'ut, 'b'oth,
@@ -273,9 +277,9 @@ func lcsEdits(a, b []string) []edit {
 	for i := range lcs {
 		lcs[i] = make([]int, len(b)+1)
 	}
-	for i := len(a) - 1; i >= 0; i-- {
+	for i, v := range slices.Backward(a) {
 		for j := len(b) - 1; j >= 0; j-- {
-			if a[i] == b[j] {
+			if v == b[j] {
 				lcs[i][j] = lcs[i+1][j+1] + 1
 			} else {
 				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])

@@ -1,5 +1,6 @@
 {
   "dialect": "mysql",
+  "identifier_quote": "`",
   "const": {
     "integer": "int",
     "float": "decimal",

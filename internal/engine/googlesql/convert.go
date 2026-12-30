@@ -987,14 +987,14 @@ func (c *cc) convertInsertStatement(n *zjast.InsertStatement) ast.Node {
 
 	if n.Columns != nil {
 		stmt.Cols = &ast.List{}
-		for _, col := range n.Columns.Identifiers {
-			if col == nil {
+		for _, item := range n.Columns.Items {
+			if item == nil || item.Name == nil {
 				continue
 			}
-			name := identifier(col.Name)
+			name := identifier(item.Name.Name)
 			stmt.Cols.Items = append(stmt.Cols.Items, &ast.ResTarget{
 				Name:     &name,
-				Location: col.Pos(),
+				Location: item.Name.Pos(),
 			})
 		}
 	}
