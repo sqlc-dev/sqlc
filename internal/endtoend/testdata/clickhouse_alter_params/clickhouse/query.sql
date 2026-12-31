@@ -49,5 +49,11 @@ ALTER TABLE events DELETE WHERE _partition_id = {partition_id:String};
 -- name: RenameInPart :exec
 ALTER TABLE events UPDATE name = ? WHERE _part = ?;
 
+-- name: DropUndeclared :exec
+ALTER TABLE undeclared DROP PARTITION '2024';
+
+-- name: DropUndeclaredParam :exec
+ALTER TABLE undeclared DROP PARTITION {month:UInt32};
+
 -- name: LightweightDeletePartitionID :exec
 DELETE FROM events WHERE _partition_id = ?;

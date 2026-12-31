@@ -3,6 +3,7 @@ package clickhouse
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1405,8 +1406,6 @@ func (c *cc) convertAlterQuery(n *chast.AlterQuery) ast.Node {
 		alt.Table.Schema = identifier(n.Database)
 	}
 
-	params := parameters(n)
-
 	for _, cmd := range n.Commands {
 		switch cmd.Type {
 		case chast.AlterAddColumn:
@@ -1463,8 +1462,7 @@ func (c *cc) convertAlterQuery(n *chast.AlterQuery) ast.Node {
 			alt.Incomplete = true
 			// Parameters are numbered as they are converted, so the parts of
 			// a command are converted in the order they are written.
-			partition := c.convertPartition(cmd.Partition)
-			alt.Cmds.Items = append(alt.Cmds.Items, partition...)
+			alt.Cmds.Items = append(alt.Cmds.Items, c.convertPartition(cmd.Partition)...)
 			alt.Cmds.Items = append(alt.Cmds.Items, c.convertDeleteQuery(&chast.DeleteQuery{
 				Database: alt.Table.Schema,
 				Table:    alt.Table.Name,
@@ -1477,27 +1475,38 @@ func (c *cc) convertAlterQuery(n *chast.AlterQuery) ast.Node {
 				Table:       alt.Table.Name,
 				Assignments: cmd.Assignments,
 			})
-			partition := c.convertPartition(cmd.Partition)
-			update.WhereClause = c.convertExpr(cmd.Where)
 			alt.Cmds.Items = append(alt.Cmds.Items, update)
-			alt.Cmds.Items = append(alt.Cmds.Items, partition...)
+			alt.Cmds.Items = append(alt.Cmds.Items, c.convertPartition(cmd.Partition)...)
+			update.WhereClause = c.convertExpr(cmd.Where)
 		default:
 			alt.Incomplete = true
 			alt.Cmds.Items = append(alt.Cmds.Items, c.convertPartition(cmd.Partition)...)
 		}
 	}
 
-	alt.Unsupported = firstUnconverted(params, alt)
+	alt.Unsupported = firstUnconverted(parameters(n), alt)
+	// doubleclick reports a table named by a parameter, {t:Identifier}, as a
+	// name in braces, without the position it is written at.
+	names := []string{n.Database, n.Table}
+	for _, cmd := range n.Commands {
+		names = append(names, cmd.ToDatabase, cmd.ToTable)
+	}
+	if slices.ContainsFunc(names, isParameterName) {
+		alt.Unsupported = &ast.ParamRef{Location: pos(n)}
+	}
 	return alt
+}
+
+// isParameterName reports whether a name is a {name:Identifier} parameter.
+func isParameterName(name string) bool {
+	return strings.HasPrefix(name, "{") && strings.HasSuffix(name, ":Identifier}")
 }
 
 // convertPartition converts the expression that names a partition, if there is
 // one, to the nodes that stand for it in an ALTER TABLE.
 func (c *cc) convertPartition(expr chast.Expression) []ast.Node {
 	switch e := expr.(type) {
-	case nil:
-		return nil
-	case *chast.Identifier:
+	case nil, *chast.Identifier:
 		// PARTITION ALL is a keyword, not a column.
 		return nil
 	case *chast.Literal:
@@ -1519,14 +1528,12 @@ func firstUnconverted(params []*chast.Parameter, node ast.Node) *ast.ParamRef {
 	if len(params) == 0 {
 		return nil
 	}
-	refs := astutils.Search(node, func(n ast.Node) bool {
-		_, ok := n.(*ast.ParamRef)
-		return ok
-	})
 	found := map[int]bool{}
-	for _, ref := range refs.Items {
-		found[ref.Pos()] = true
-	}
+	astutils.Walk(astutils.VisitorFunc(func(n ast.Node) {
+		if ref, ok := n.(*ast.ParamRef); ok {
+			found[ref.Location] = true
+		}
+	}), node)
 	var first *ast.ParamRef
 	for _, p := range params {
 		if loc := pos(p); !found[loc] && (first == nil || loc < first.Location) {

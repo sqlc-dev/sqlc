@@ -145,6 +145,24 @@ func (q *Queries) DropTenantMonthTuple(ctx context.Context, arg DropTenantMonthT
 	return err
 }
 
+const dropUndeclared = `-- name: DropUndeclared :exec
+ALTER TABLE undeclared DROP PARTITION '2024';
+`
+
+func (q *Queries) DropUndeclared(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, dropUndeclared)
+	return err
+}
+
+const dropUndeclaredParam = `-- name: DropUndeclaredParam :exec
+ALTER TABLE undeclared DROP PARTITION {month:UInt32};
+`
+
+func (q *Queries) DropUndeclaredParam(ctx context.Context, month uint32) error {
+	_, err := q.db.ExecContext(ctx, dropUndeclaredParam, sql.Named("month", month))
+	return err
+}
+
 const lightweightDeletePartitionID = `-- name: LightweightDeletePartitionID :exec
 DELETE FROM events WHERE _partition_id = ?;
 `

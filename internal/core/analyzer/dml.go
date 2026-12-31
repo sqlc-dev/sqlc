@@ -165,12 +165,9 @@ func (a *analyzer) analyzeAlterTable(s *ast.AlterTableStmt) error {
 				return err
 			}
 		default:
-			table := &ast.RangeVar{Schemaname: &s.Table.Schema, Relname: &s.Table.Name}
-			sc, err := a.relationScope(&ast.List{Items: []ast.Node{table}}, nil, nil)
-			if err != nil {
-				return err
-			}
-			a.scope = sc
+			// A partition is named by a value, which has no columns to refer
+			// to, so the table doesn't have to be one the schema declares.
+			a.scope = &scope{}
 			if _, err := a.typeExpr(cmd); err != nil {
 				return fmt.Errorf("partition: %w", err)
 			}
