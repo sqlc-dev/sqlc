@@ -60,7 +60,7 @@ func startPostgreSQLServer(c context.Context) (string, error) {
 			"--name", "sqlc_sqltest_docker_postgres",
 			"-e", "POSTGRES_PASSWORD=mysecretpassword",
 			"-e", "POSTGRES_USER=postgres",
-			"-p", "5432:5432",
+			"-p", "127.0.0.1:5432:5432",
 			"-d",
 			"postgres:16",
 			"-c", "max_connections=200",
