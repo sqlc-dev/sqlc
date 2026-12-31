@@ -1002,6 +1002,9 @@ func (c *cc) convertCreateQuery(n *chast.CreateQuery) ast.Node {
 			colDef := c.convertColumnDeclaration(col)
 			stmt.Cols = append(stmt.Cols, colDef)
 		}
+		if isMergeTree(n) {
+			stmt.Cols = append(stmt.Cols, c.virtualColumns(stmt.Cols)...)
+		}
 
 		// Convert AS SELECT
 		if n.AsSelect != nil {
@@ -1024,6 +1027,61 @@ func (c *cc) convertCreateQuery(n *chast.CreateQuery) ast.Node {
 	}
 
 	return &ast.TODO{}
+}
+
+// mergeTreeVirtualColumns are the columns every table of the MergeTree family
+// offers besides the ones it declares, as DESCRIBE TABLE reports them with
+// describe_include_virtual_columns set. Two that it reports are left out:
+// _partition_value, whose type is a tuple of whatever the partition key's
+// expressions yield, and _table, which tables of every engine have.
+var mergeTreeVirtualColumns = []struct{ name, typ string }{
+	{"_part", "LowCardinality(String)"},
+	{"_part_index", "UInt64"},
+	{"_part_starting_offset", "UInt64"},
+	{"_part_uuid", "UUID"},
+	{"_partition_id", "LowCardinality(String)"},
+	{"_sample_factor", "Float64"},
+	{"_part_offset", "UInt64"},
+	{"_part_granule_offset", "UInt64"},
+	{"_part_data_version", "UInt64"},
+	{"_disk_name", "LowCardinality(String)"},
+	{"_distance", "Float32"},
+	{"_row_exists", "UInt8"},
+	{"_block_number", "UInt64"},
+	{"_block_offset", "UInt64"},
+}
+
+// isMergeTree reports whether a CREATE TABLE makes a table of the MergeTree
+// family, which is also what ClickHouse makes when no engine is named, unless
+// the table is temporary.
+func isMergeTree(n *chast.CreateQuery) bool {
+	if n.Engine == nil {
+		return !n.Temporary
+	}
+	return strings.HasSuffix(n.Engine.Name, "MergeTree")
+}
+
+// virtualColumns returns the MergeTree virtual columns that declared doesn't
+// already name. Hidden keeps them out of star expansions and the table's model.
+func (c *cc) virtualColumns(declared []*ast.ColumnDef) []*ast.ColumnDef {
+	names := map[string]bool{}
+	for _, col := range declared {
+		names[col.Colname] = true
+	}
+	var cols []*ast.ColumnDef
+	for _, v := range mergeTreeVirtualColumns {
+		if names[v.name] {
+			continue
+		}
+		base, _, _ := unwrapTypeString(v.typ)
+		cols = append(cols, &ast.ColumnDef{
+			Colname:   v.name,
+			IsNotNull: true,
+			IsHidden:  true,
+			TypeName:  &ast.TypeName{Name: base, Spelling: v.typ},
+		})
+	}
+	return cols
 }
 
 // convertNestedColumn expands a column declared Nested(a T, b U) into the

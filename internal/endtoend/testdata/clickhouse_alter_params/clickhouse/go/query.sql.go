@@ -49,6 +49,15 @@ func (q *Queries) DeleteInTenant(ctx context.Context, arg DeleteInTenantParams) 
 	return err
 }
 
+const deletePartitionID = `-- name: DeletePartitionID :exec
+ALTER TABLE events DELETE WHERE _partition_id = {partition_id:String};
+`
+
+func (q *Queries) DeletePartitionID(ctx context.Context, partitionID string) error {
+	_, err := q.db.ExecContext(ctx, deletePartitionID, sql.Named("partition_id", partitionID))
+	return err
+}
+
 const deletePositional = `-- name: DeletePositional :exec
 ALTER TABLE events DELETE WHERE id = ? AND month < ?;
 `
@@ -133,6 +142,29 @@ type DropTenantMonthTupleParams struct {
 
 func (q *Queries) DropTenantMonthTuple(ctx context.Context, arg DropTenantMonthTupleParams) error {
 	_, err := q.db.ExecContext(ctx, dropTenantMonthTuple, sql.Named("tenant_id", arg.TenantID), sql.Named("month", arg.Month))
+	return err
+}
+
+const lightweightDeletePartitionID = `-- name: LightweightDeletePartitionID :exec
+DELETE FROM events WHERE _partition_id = ?;
+`
+
+func (q *Queries) LightweightDeletePartitionID(ctx context.Context, PartitionID string) error {
+	_, err := q.db.ExecContext(ctx, lightweightDeletePartitionID, PartitionID)
+	return err
+}
+
+const renameInPart = `-- name: RenameInPart :exec
+ALTER TABLE events UPDATE name = ? WHERE _part = ?;
+`
+
+type RenameInPartParams struct {
+	Name string
+	Part string
+}
+
+func (q *Queries) RenameInPart(ctx context.Context, arg RenameInPartParams) error {
+	_, err := q.db.ExecContext(ctx, renameInPart, arg.Name, arg.Part)
 	return err
 }
 
