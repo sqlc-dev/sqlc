@@ -135,9 +135,9 @@ const getSumInt = `-- name: GetSumInt :one
 SELECT sum(int_val) FROM test
 `
 
-func (q *Queries) GetSumInt(ctx context.Context) (sql.NullFloat64, error) {
+func (q *Queries) GetSumInt(ctx context.Context) (sql.NullInt64, error) {
 	row := q.db.QueryRowContext(ctx, getSumInt)
-	var sum sql.NullFloat64
+	var sum sql.NullInt64
 	err := row.Scan(&sum)
 	return sum, err
 }
