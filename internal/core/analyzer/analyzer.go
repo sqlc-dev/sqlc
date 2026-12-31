@@ -36,6 +36,9 @@ func (a *analyzer) analyze(stmt ast.Node) error {
 	case *ast.DeleteStmt:
 		a.command = core.CommandDelete
 		return a.analyzeDelete(s)
+	case *ast.AlterTableStmt:
+		a.command = core.CommandAlter
+		return a.analyzeAlterTable(s)
 	}
 	return fmt.Errorf("analyzer: unsupported statement %T", stmt)
 }

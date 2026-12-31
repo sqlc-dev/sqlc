@@ -1,0 +1,237 @@
+[
+  {
+    "name": "ListEventParts",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "_part",
+        "type": {
+          "name": "lowcardinality",
+          "args": [
+            {
+              "type": {
+                "name": "string"
+              }
+            }
+          ]
+        },
+        "table": "events"
+      },
+      {
+        "name": "_partition_id",
+        "type": {
+          "name": "lowcardinality",
+          "args": [
+            {
+              "type": {
+                "name": "string"
+              }
+            }
+          ]
+        },
+        "table": "events"
+      },
+      {
+        "name": "_part_offset",
+        "type": {
+          "name": "uint64"
+        },
+        "table": "events"
+      },
+      {
+        "name": "id",
+        "type": {
+          "name": "uint64"
+        },
+        "table": "events"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "ListAllVirtual",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "_part_index",
+        "type": {
+          "name": "uint64"
+        },
+        "table": "events"
+      },
+      {
+        "name": "_part_starting_offset",
+        "type": {
+          "name": "uint64"
+        },
+        "table": "events"
+      },
+      {
+        "name": "_part_uuid",
+        "type": {
+          "name": "uuid"
+        },
+        "table": "events"
+      },
+      {
+        "name": "_sample_factor",
+        "type": {
+          "name": "float64"
+        },
+        "table": "events"
+      },
+      {
+        "name": "_part_granule_offset",
+        "type": {
+          "name": "uint64"
+        },
+        "table": "events"
+      },
+      {
+        "name": "_part_data_version",
+        "type": {
+          "name": "uint64"
+        },
+        "table": "events"
+      },
+      {
+        "name": "_disk_name",
+        "type": {
+          "name": "lowcardinality",
+          "args": [
+            {
+              "type": {
+                "name": "string"
+              }
+            }
+          ]
+        },
+        "table": "events"
+      },
+      {
+        "name": "_row_exists",
+        "type": {
+          "name": "uint8"
+        },
+        "table": "events"
+      },
+      {
+        "name": "_block_number",
+        "type": {
+          "name": "uint64"
+        },
+        "table": "events"
+      },
+      {
+        "name": "_block_offset",
+        "type": {
+          "name": "uint64"
+        },
+        "table": "events"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "ListQualifiedVersionParts",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "_part",
+        "type": {
+          "name": "lowcardinality",
+          "args": [
+            {
+              "type": {
+                "name": "string"
+              }
+            }
+          ]
+        },
+        "table": "versions"
+      },
+      {
+        "name": "version",
+        "type": {
+          "name": "uint32"
+        },
+        "table": "versions"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "ListNoteParts",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "_part",
+        "type": {
+          "name": "lowcardinality",
+          "args": [
+            {
+              "type": {
+                "name": "string"
+              }
+            }
+          ]
+        },
+        "table": "notes"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "ListEventsInPartition",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "id",
+        "type": {
+          "name": "uint64"
+        },
+        "table": "events"
+      },
+      {
+        "name": "name",
+        "type": {
+          "name": "string"
+        },
+        "table": "events"
+      }
+    ],
+    "params": [
+      {
+        "number": 1,
+        "column": {
+          "name": "_partition_id",
+          "type": {
+            "name": "lowcardinality",
+            "args": [
+              {
+                "type": {
+                  "name": "string"
+                }
+              }
+            ]
+          },
+          "table": "events"
+        }
+      }
+    ]
+  },
+  {
+    "name": "ListParts",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "_part",
+        "type": {
+          "name": "uint32"
+        },
+        "table": "parts"
+      }
+    ],
+    "params": []
+  }
+]

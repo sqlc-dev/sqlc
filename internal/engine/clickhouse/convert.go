@@ -2,6 +2,8 @@ package clickhouse
 
 import (
 	"fmt"
+	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"github.com/sqlc-dev/doubleclick/token"
 
 	"github.com/sqlc-dev/sqlc/internal/sql/ast"
+	"github.com/sqlc-dev/sqlc/internal/sql/astutils"
 )
 
 type cc struct {
@@ -1000,6 +1003,9 @@ func (c *cc) convertCreateQuery(n *chast.CreateQuery) ast.Node {
 			colDef := c.convertColumnDeclaration(col)
 			stmt.Cols = append(stmt.Cols, colDef)
 		}
+		if isMergeTree(n) {
+			stmt.Cols = append(stmt.Cols, c.virtualColumns(stmt.Cols)...)
+		}
 
 		// Convert AS SELECT
 		if n.AsSelect != nil {
@@ -1022,6 +1028,61 @@ func (c *cc) convertCreateQuery(n *chast.CreateQuery) ast.Node {
 	}
 
 	return &ast.TODO{}
+}
+
+// mergeTreeVirtualColumns are the columns every table of the MergeTree family
+// offers besides the ones it declares, as DESCRIBE TABLE reports them with
+// describe_include_virtual_columns set. Two that it reports are left out:
+// _partition_value, whose type is a tuple of whatever the partition key's
+// expressions yield, and _table, which tables of every engine have.
+var mergeTreeVirtualColumns = []struct{ name, typ string }{
+	{"_part", "LowCardinality(String)"},
+	{"_part_index", "UInt64"},
+	{"_part_starting_offset", "UInt64"},
+	{"_part_uuid", "UUID"},
+	{"_partition_id", "LowCardinality(String)"},
+	{"_sample_factor", "Float64"},
+	{"_part_offset", "UInt64"},
+	{"_part_granule_offset", "UInt64"},
+	{"_part_data_version", "UInt64"},
+	{"_disk_name", "LowCardinality(String)"},
+	{"_distance", "Float32"},
+	{"_row_exists", "UInt8"},
+	{"_block_number", "UInt64"},
+	{"_block_offset", "UInt64"},
+}
+
+// isMergeTree reports whether a CREATE TABLE makes a table of the MergeTree
+// family, which is also what ClickHouse makes when no engine is named, unless
+// the table is temporary.
+func isMergeTree(n *chast.CreateQuery) bool {
+	if n.Engine == nil {
+		return !n.Temporary
+	}
+	return strings.HasSuffix(n.Engine.Name, "MergeTree")
+}
+
+// virtualColumns returns the MergeTree virtual columns that declared doesn't
+// already name. Hidden keeps them out of star expansions and the table's model.
+func (c *cc) virtualColumns(declared []*ast.ColumnDef) []*ast.ColumnDef {
+	names := map[string]bool{}
+	for _, col := range declared {
+		names[col.Colname] = true
+	}
+	var cols []*ast.ColumnDef
+	for _, v := range mergeTreeVirtualColumns {
+		if names[v.name] {
+			continue
+		}
+		base, _, _ := unwrapTypeString(v.typ)
+		cols = append(cols, &ast.ColumnDef{
+			Colname:   v.name,
+			IsNotNull: true,
+			IsHidden:  true,
+			TypeName:  &ast.TypeName{Name: base, Spelling: v.typ},
+		})
+	}
+	return cols
 }
 
 // convertNestedColumn expands a column declared Nested(a T, b U) into the
@@ -1397,10 +1458,122 @@ func (c *cc) convertAlterQuery(n *chast.AlterQuery) ast.Node {
 				NewName: &newName,
 				Subtype: ast.AT_RenameColumn,
 			})
+		case chast.AlterDeleteWhere:
+			alt.Incomplete = true
+			// Parameters are numbered as they are converted, so the parts of
+			// a command are converted in the order they are written.
+			alt.Cmds.Items = append(alt.Cmds.Items, c.convertPartition(cmd.Partition)...)
+			alt.Cmds.Items = append(alt.Cmds.Items, c.convertDeleteQuery(&chast.DeleteQuery{
+				Database: alt.Table.Schema,
+				Table:    alt.Table.Name,
+				Where:    cmd.Where,
+			}))
+		case chast.AlterUpdate:
+			alt.Incomplete = true
+			update := c.convertUpdateQuery(&chast.UpdateQuery{
+				Database:    alt.Table.Schema,
+				Table:       alt.Table.Name,
+				Assignments: cmd.Assignments,
+			})
+			alt.Cmds.Items = append(alt.Cmds.Items, update)
+			alt.Cmds.Items = append(alt.Cmds.Items, c.convertPartition(cmd.Partition)...)
+			update.WhereClause = c.convertExpr(cmd.Where)
+		default:
+			alt.Incomplete = true
+			alt.Cmds.Items = append(alt.Cmds.Items, c.convertPartition(cmd.Partition)...)
 		}
 	}
 
+	alt.Unsupported = firstUnconverted(parameters(n), alt)
+	// doubleclick reports a table named by a parameter, {t:Identifier}, as a
+	// name in braces, without the position it is written at.
+	names := []string{n.Database, n.Table}
+	for _, cmd := range n.Commands {
+		names = append(names, cmd.ToDatabase, cmd.ToTable)
+	}
+	if slices.ContainsFunc(names, isParameterName) {
+		alt.Unsupported = &ast.ParamRef{Location: pos(n)}
+	}
 	return alt
+}
+
+// isParameterName reports whether a name is a {name:Identifier} parameter.
+func isParameterName(name string) bool {
+	return strings.HasPrefix(name, "{") && strings.HasSuffix(name, ":Identifier}")
+}
+
+// convertPartition converts the expression that names a partition, if there is
+// one, to the nodes that stand for it in an ALTER TABLE.
+func (c *cc) convertPartition(expr chast.Expression) []ast.Node {
+	switch e := expr.(type) {
+	case nil, *chast.Identifier:
+		// PARTITION ALL is a keyword, not a column.
+		return nil
+	case *chast.Literal:
+		// The value of a multi-column partition key: (2024, 'eu').
+		if elems, ok := e.Value.([]chast.Expression); ok && e.Type == chast.LiteralTuple {
+			nodes := make([]ast.Node, 0, len(elems))
+			for _, elem := range elems {
+				nodes = append(nodes, c.convertExpr(elem))
+			}
+			return nodes
+		}
+	}
+	return []ast.Node{c.convertExpr(expr)}
+}
+
+// firstUnconverted returns the first of params that did not make it into the
+// converted node, or nil. Generated code would never bind it.
+func firstUnconverted(params []*chast.Parameter, node ast.Node) *ast.ParamRef {
+	if len(params) == 0 {
+		return nil
+	}
+	found := map[int]bool{}
+	astutils.Walk(astutils.VisitorFunc(func(n ast.Node) {
+		if ref, ok := n.(*ast.ParamRef); ok {
+			found[ref.Location] = true
+		}
+	}), node)
+	var first *ast.ParamRef
+	for _, p := range params {
+		if loc := pos(p); !found[loc] && (first == nil || loc < first.Location) {
+			first = &ast.ParamRef{Name: p.Name, Location: loc}
+		}
+	}
+	return first
+}
+
+// parameters returns every parameter under n. doubleclick has no visitor, so
+// this follows the exported fields of its nodes. A node that two fields share
+// is reported twice.
+func parameters(n chast.Node) []*chast.Parameter {
+	var params []*chast.Parameter
+	var visit func(v reflect.Value)
+	visit = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.Interface, reflect.Pointer:
+			if v.IsNil() {
+				return
+			}
+			if p, ok := v.Interface().(*chast.Parameter); ok {
+				params = append(params, p)
+				return
+			}
+			visit(v.Elem())
+		case reflect.Slice:
+			for i := range v.Len() {
+				visit(v.Index(i))
+			}
+		case reflect.Struct:
+			for i := range v.NumField() {
+				if f := v.Field(i); f.CanInterface() {
+					visit(f)
+				}
+			}
+		}
+	}
+	visit(reflect.ValueOf(n))
+	return params
 }
 
 func (c *cc) convertTruncateQuery(n *chast.TruncateQuery) *ast.TruncateStmt {
