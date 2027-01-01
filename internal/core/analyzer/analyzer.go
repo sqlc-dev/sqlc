@@ -236,6 +236,15 @@ func (a *analyzer) analyzeSelect(s *ast.SelectStmt) error {
 			return err
 		}
 	}
+	// A window named in a WINDOW clause is defined here rather than in the
+	// calls that run over it.
+	for _, item := range listItems(s.WindowClause) {
+		if w, ok := item.(*ast.WindowDef); ok {
+			if err := a.typeWindow(w); err != nil {
+				return fmt.Errorf("window: %w", err)
+			}
+		}
+	}
 	for _, item := range listItems(s.SortClause) {
 		if sb, ok := item.(*ast.SortBy); ok {
 			if _, err := a.typeExpr(sb.Node); err != nil {
