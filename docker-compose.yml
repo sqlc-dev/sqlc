@@ -39,10 +39,13 @@ services:
       MSSQL_SA_PASSWORD: "Mysecretpassword1!"
 
   # Spanner Omni, the downloadable Spanner, serves plaintext gRPC on port
-  # 15000 and its console on 15026; its quickstart runs it on the host
-  # network.
+  # 15000 and its console on 15026. Its quickstart runs it on the host
+  # network, which would open all of its ports, without authentication, on
+  # every host interface.
   spanner:
     image: "us-docker.pkg.dev/spanner-omni/images/spanner-omni:2026.r2.1-beta"
     command: start-single-server
-    network_mode: host
+    ports:
+      - "127.0.0.1:15000:15000"
+      - "127.0.0.1:15026:15026"
     restart: always
