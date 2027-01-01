@@ -1,0 +1,138 @@
+[
+  {
+    "name": "Ranks",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "row_num",
+        "type": {
+          "name": "bigint unsigned"
+        }
+      },
+      {
+        "name": "rnk",
+        "type": {
+          "name": "bigint unsigned"
+        }
+      },
+      {
+        "name": "dense",
+        "type": {
+          "name": "bigint unsigned"
+        }
+      },
+      {
+        "name": "quartile",
+        "type": {
+          "name": "bigint unsigned"
+        }
+      },
+      {
+        "name": "pct",
+        "type": {
+          "name": "double"
+        }
+      },
+      {
+        "name": "cume",
+        "type": {
+          "name": "double"
+        }
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Neighbors",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "prev",
+        "type": {
+          "name": "varchar",
+          "nullable": true,
+          "args": [
+            {
+              "int": 20
+            }
+          ]
+        }
+      },
+      {
+        "name": "next",
+        "type": {
+          "name": "datetime",
+          "nullable": true
+        }
+      },
+      {
+        "name": "first_url",
+        "type": {
+          "name": "varchar",
+          "nullable": true,
+          "args": [
+            {
+              "int": 20
+            }
+          ]
+        }
+      },
+      {
+        "name": "last_url",
+        "type": {
+          "name": "varchar",
+          "nullable": true,
+          "args": [
+            {
+              "int": 20
+            }
+          ]
+        }
+      },
+      {
+        "name": "second_url",
+        "type": {
+          "name": "varchar",
+          "nullable": true,
+          "args": [
+            {
+              "int": 20
+            }
+          ]
+        }
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Counts",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "total",
+        "type": {
+          "name": "bigint"
+        }
+      },
+      {
+        "name": "bucket",
+        "type": {
+          "name": "bigint"
+        }
+      },
+      {
+        "name": "recent",
+        "type": {
+          "name": "varchar",
+          "nullable": true,
+          "args": [
+            {
+              "int": 20
+            }
+          ]
+        }
+      }
+    ],
+    "params": []
+  }
+]

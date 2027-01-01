@@ -28,9 +28,17 @@ func NewFormatParser() *Parser {
 	return &Parser{pingcap: parser.New(), preserveCase: true}
 }
 
+// NewCoreParser returns the parser the core analyzer uses. It differs from
+// NewParser in converting window functions. The original analyzer is frozen,
+// so its parser keeps leaving them out.
+func NewCoreParser() *Parser {
+	return &Parser{pingcap: parser.New(), windows: true}
+}
+
 type Parser struct {
 	pingcap      *parser.Parser
 	preserveCase bool
+	windows      bool
 }
 
 var lineColumn = regexp.MustCompile(`^line (\d+) column (\d+) (.*)`)
@@ -96,7 +104,7 @@ func (p *Parser) ParseFile(r io.Reader) (*ast.File, error) {
 	// own occurrence even when two statements read the same.
 	searchFrom := 0
 	for i := range stmtNodes {
-		converter := &cc{preserveCase: p.preserveCase}
+		converter := &cc{preserveCase: p.preserveCase, windows: p.windows}
 		// A statement sqlc has no node for converts to a TODO and stays in
 		// the list: the formatter needs its extent to keep it as written,
 		// and Parse filters it out for the compiler.

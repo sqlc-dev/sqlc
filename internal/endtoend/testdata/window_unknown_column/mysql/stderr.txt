@@ -1,0 +1,5 @@
+# package querytest
+query.sql:1:1: over: unknown column "whatever"."id"
+query.sql:5:1: over: unknown column "nope"
+query.sql:8:1: unknown column "nope"
+query.sql:11:1: window: unknown column "nope"

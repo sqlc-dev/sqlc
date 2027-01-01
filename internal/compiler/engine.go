@@ -134,7 +134,7 @@ func (c *Compiler) initCore() error {
 		c.newParser = func() Parser { return sqlite.NewParser() }
 		dialect = sqlite.Dialect()
 	case config.EngineMySQL:
-		c.newParser = func() Parser { return dolphin.NewParser() }
+		c.newParser = func() Parser { return dolphin.NewCoreParser() }
 		dialect = dolphin.Dialect()
 	case config.EnginePostgreSQL:
 		c.newParser = func() Parser { return postgresql.NewParser() }

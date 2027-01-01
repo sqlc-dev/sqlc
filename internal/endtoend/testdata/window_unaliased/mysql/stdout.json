@@ -1,0 +1,15 @@
+[
+  {
+    "name": "Unaliased",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "row_number",
+        "type": {
+          "name": "bigint unsigned"
+        }
+      }
+    ],
+    "params": []
+  }
+]

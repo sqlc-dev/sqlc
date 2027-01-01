@@ -21,6 +21,10 @@ type cc struct {
 	// lowercasing them for case-insensitive catalog matching; the format
 	// parser sets it (see NewFormatParser).
 	preserveCase bool
+	// windows converts window functions and the WINDOW clause instead of
+	// leaving them as TODO nodes; the core analyzer's parser sets it (see
+	// NewCoreParser).
+	windows bool
 }
 
 func todo(n pcast.Node) *ast.TODO {
@@ -682,6 +686,12 @@ func (c *cc) convertSelectStmt(n *pcast.SelectStmt) *ast.SelectStmt {
 			})
 		}
 		windowClause.Items = append(windowClause.Items, orderByClause)
+	}
+
+	if c.windows {
+		for i := range n.WindowSpecs {
+			windowClause.Items = append(windowClause.Items, c.convertWindowSpec(&n.WindowSpecs[i]))
+		}
 	}
 
 	op, all := c.convertSetOprType(n.AfterSetOperator)
@@ -1846,11 +1856,121 @@ func (c *cc) convertWhenClause(n *pcast.WhenClause) ast.Node {
 }
 
 func (c *cc) convertWindowFuncExpr(n *pcast.WindowFuncExpr) ast.Node {
-	return todo(n)
+	if !c.windows {
+		return todo(n)
+	}
+	name := c.identifier(n.Name)
+	fn := &ast.FuncCall{
+		Func: &ast.FuncName{
+			Name: name,
+		},
+		Funcname: &ast.List{
+			Items: []ast.Node{
+				c.NewIdentifier(name),
+			},
+		},
+		Args:        &ast.List{},
+		AggOrder:    &ast.List{},
+		AggDistinct: n.Distinct,
+		Over:        c.convertWindowSpec(&n.Spec),
+		Location:    n.OriginTextPosition(),
+	}
+	for _, arg := range n.Args {
+		// The parser reads COUNT(*) as COUNT(1), which counts the same rows.
+		if value, ok := arg.(*pcast.ValueExprBase); ok && strings.EqualFold(n.Name, "count") && value.GetInt64() == 1 {
+			fn.AggStar = true
+			continue
+		}
+		fn.Args.Items = append(fn.Args.Items, c.convert(arg))
+	}
+	return fn
 }
 
-func (c *cc) convertWindowSpec(n *pcast.WindowSpec) ast.Node {
-	return todo(n)
+func (c *cc) convertWindowSpec(n *pcast.WindowSpec) *ast.WindowDef {
+	def := &ast.WindowDef{
+		Location: n.OriginTextPosition(),
+	}
+	// OVER w names a window and OVER (w ...) extends one; both refer to a
+	// window the WINDOW clause defines under its name.
+	ref := n.Ref.O
+	if n.OnlyAlias {
+		ref = n.Name.O
+	} else if n.Name.O != "" {
+		name := c.identifier(n.Name.O)
+		def.Name = &name
+	}
+	if ref != "" {
+		ref = c.identifier(ref)
+		def.Refname = &ref
+	}
+	if n.PartitionBy != nil {
+		def.PartitionClause = &ast.List{}
+		for _, item := range n.PartitionBy.Items {
+			def.PartitionClause.Items = append(def.PartitionClause.Items, c.convert(item.Expr))
+		}
+	}
+	if n.OrderBy != nil {
+		def.OrderClause = c.convertOrderByItems(n.OrderBy.Items)
+	}
+	if n.Frame != nil {
+		def.FrameOptions = frameOptions(n.Frame)
+		def.StartOffset = c.convertFrameOffset(&n.Frame.Extent.Start)
+		def.EndOffset = c.convertFrameOffset(&n.Frame.Extent.End)
+	}
+	return def
+}
+
+// frameOptions describes a frame clause as WindowDef does. The parser fills
+// in the end of a frame that gives only its start, so every frame is a
+// BETWEEN. An offset is recorded without its direction, which WindowDef has
+// no option for.
+func frameOptions(n *pcast.FrameClause) int {
+	opts := ast.FrameOptionNonDefault | ast.FrameOptionBetween
+	switch n.Type {
+	case pcast.Rows:
+		opts |= ast.FrameOptionRows
+	case pcast.Ranges:
+		opts |= ast.FrameOptionRange
+	case pcast.Groups:
+		opts |= ast.FrameOptionGroups
+	}
+	switch start := n.Extent.Start; {
+	case start.Type == pcast.CurrentRow:
+		opts |= ast.FrameOptionStartCurrentRow
+	case !start.UnBounded:
+		opts |= ast.FrameOptionStartOffset
+	case start.Type == pcast.Preceding:
+		opts |= ast.FrameOptionStartUnboundedPreceding
+	default:
+		opts |= ast.FrameOptionStartUnboundedFollowing
+	}
+	switch end := n.Extent.End; {
+	case end.Type == pcast.CurrentRow:
+		opts |= ast.FrameOptionEndCurrentRow
+	case !end.UnBounded:
+		opts |= ast.FrameOptionEndOffset
+	case end.Type == pcast.Preceding:
+		opts |= ast.FrameOptionEndUnboundedPreceding
+	default:
+		opts |= ast.FrameOptionEndUnboundedFollowing
+	}
+	return opts
+}
+
+// convertFrameOffset converts the distance in a frame bound, which is nil
+// for CURRENT ROW and UNBOUNDED.
+func (c *cc) convertFrameOffset(n *pcast.FrameBound) ast.Node {
+	if n.Expr == nil {
+		return nil
+	}
+	expr := c.convert(n.Expr)
+	if n.Unit == pcast.TimeUnitInvalid {
+		return expr
+	}
+	return &ast.IntervalExpr{
+		Value: expr,
+		Unit:  n.Unit.String(),
+	}
 }
 
 func (c *cc) convertCallStmt(n *pcast.CallStmt) ast.Node {
