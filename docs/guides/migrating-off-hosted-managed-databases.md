@@ -20,7 +20,7 @@ services:
   mysql:
     image: "mysql/mysql-server:8.0"
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     restart: always
     environment:
       MYSQL_DATABASE: dinotest
@@ -36,7 +36,7 @@ services:
   postgresql:
     image: "postgres:16"
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     restart: always
     environment:
       POSTGRES_DB: postgres

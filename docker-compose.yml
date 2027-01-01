@@ -3,7 +3,7 @@ services:
   mysql:
     image: "mysql:26.7"
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     restart: always
     environment:
       MYSQL_DATABASE: dinotest
@@ -13,7 +13,7 @@ services:
   postgresql:
     image: "postgres:16"
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     restart: always
     environment:
       POSTGRES_DB: postgres
@@ -23,8 +23,8 @@ services:
   clickhouse:
     image: "clickhouse/clickhouse-server:25.8"
     ports:
-      - "8123:8123"
-      - "9000:9000"
+      - "127.0.0.1:8123:8123"
+      - "127.0.0.1:9000:9000"
     restart: always
     environment:
       CLICKHOUSE_PASSWORD: mysecretpassword
@@ -32,7 +32,7 @@ services:
   mssql:
     image: "mcr.microsoft.com/mssql/server:2025-latest"
     ports:
-      - "1433:1433"
+      - "127.0.0.1:1433:1433"
     restart: always
     environment:
       ACCEPT_EULA: "Y"

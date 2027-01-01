@@ -58,7 +58,7 @@ func startMySQLServer(c context.Context) (string, error) {
 			"--name", "sqlc_sqltest_docker_mysql",
 			"-e", "MYSQL_ROOT_PASSWORD=mysecretpassword",
 			"-e", "MYSQL_DATABASE=dinotest",
-			"-p", "3306:3306",
+			"-p", "127.0.0.1:3306:3306",
 			"-d",
 			"mysql:9",
 		)
