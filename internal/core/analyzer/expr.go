@@ -160,6 +160,14 @@ func (a *analyzer) typeColumnRef(c *ast.ColumnRef) (exprType, error) {
 		relation = parts[0]
 		column = parts[1]
 	}
+	// A star inside an expression, as in count(t.*), is the whole row of a
+	// relation, which has no type the catalog holds.
+	if len(parts) == 2 && column == "*" {
+		if len(a.relationsNamed(relation)) == 0 {
+			return exprType{}, fmt.Errorf("unknown relation %q", relation)
+		}
+		return exprType{}, nil
+	}
 	rel, col, ok, err := a.resolveColumn(relation, column)
 	if err != nil {
 		return exprType{}, err
@@ -879,6 +887,9 @@ func (a *analyzer) typeFuncCall(f *ast.FuncCall) (exprType, error) {
 	}
 
 	if f.AggStar && (name == "count" || name == "count.*") {
+		if err := a.typeCallClauses(f); err != nil {
+			return exprType{}, err
+		}
 		if overloads, err := a.cat.FindProcs("count", nil); err == nil && len(overloads) > 0 {
 			return exprType{typeOID: overloads[0].ReturnTypeOID, nullable: overloads[0].ReturnNullable}, nil
 		}
@@ -901,6 +912,9 @@ func (a *analyzer) typeFuncCall(f *ast.FuncCall) (exprType, error) {
 		argTypes = append(argTypes, t)
 		argOIDs = append(argOIDs, t.typeOID)
 		anyNullable = anyNullable || t.nullable
+	}
+	if err := a.typeCallClauses(f); err != nil {
+		return exprType{}, err
 	}
 
 	overloads, err := a.cat.FindProcs(name, nil)
@@ -946,6 +960,67 @@ func (a *analyzer) typeFuncCall(f *ast.FuncCall) (exprType, error) {
 		ret.nullable = true
 	}
 	return ret, nil
+}
+
+// typeCallClauses types the expressions a call holds outside its arguments:
+// the ORDER BY and FILTER of an aggregate and the window it runs over. None of
+// them changes the type of the result, but each can name a column or hold a
+// placeholder.
+func (a *analyzer) typeCallClauses(f *ast.FuncCall) error {
+	if err := a.typeSortItems(f.AggOrder); err != nil {
+		return fmt.Errorf("order by: %w", err)
+	}
+	if f.AggFilter != nil {
+		if _, err := a.typeExpr(f.AggFilter); err != nil {
+			return fmt.Errorf("filter: %w", err)
+		}
+	}
+	if f.Over != nil {
+		if err := a.typeWindow(f.Over); err != nil {
+			return fmt.Errorf("over: %w", err)
+		}
+	}
+	return nil
+}
+
+// typeWindow types the expressions in a window definition.
+func (a *analyzer) typeWindow(w *ast.WindowDef) error {
+	for _, item := range listItems(w.PartitionClause) {
+		if _, err := a.typeExpr(item); err != nil {
+			return err
+		}
+	}
+	if err := a.typeSortItems(w.OrderClause); err != nil {
+		return err
+	}
+	// ROWS and GROUPS count rows, as LIMIT does. A RANGE offset is a distance
+	// in the type of the column the window is ordered by.
+	counts := w.FrameOptions&(ast.FrameOptionRows|ast.FrameOptionGroups) != 0
+	for _, offset := range []ast.Node{w.StartOffset, w.EndOffset} {
+		if counts {
+			if err := a.typeLimit(offset); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := a.typeExpr(offset); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// typeSortItems types the expressions of an ORDER BY.
+func (a *analyzer) typeSortItems(l *ast.List) error {
+	for _, item := range listItems(l) {
+		if sb, ok := item.(*ast.SortBy); ok {
+			item = sb.Node
+		}
+		if _, err := a.typeExpr(item); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // returnTemplate fills a seed's return template — Decimal(18, $2) — from

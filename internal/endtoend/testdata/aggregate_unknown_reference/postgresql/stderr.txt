@@ -1,0 +1,9 @@
+# package querytest
+query.sql:1:1: unknown relation "whatever"
+query.sql:7:1: unknown column "whatever"."id"
+query.sql:10:1: unknown relation "worker"
+query.sql:13:1: order by: unknown column "whatever"."id"
+query.sql:16:1: filter: unknown column "whatever"."id"
+query.sql:19:1: over: unknown column "whatever"."id"
+query.sql:22:1: over: unknown column "nope"
+query.sql:25:1: unknown relation "whatever"

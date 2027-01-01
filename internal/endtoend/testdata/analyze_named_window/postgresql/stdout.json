@@ -1,0 +1,26 @@
+[
+  {
+    "name": "NamedWindow",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "row_number",
+        "type": {
+          "name": "bigint"
+        }
+      }
+    ],
+    "params": [
+      {
+        "number": 1,
+        "column": {
+          "name": "url",
+          "type": {
+            "name": "text"
+          },
+          "table": "worker"
+        }
+      }
+    ]
+  }
+]

@@ -245,6 +245,26 @@ func (a *analyzer) bindRangeVar(rv *ast.RangeVar) (scopeRel, error) {
 	return rel, nil
 }
 
+// relationsNamed finds the relations a name refers to in this query's scope,
+// falling back to the scope of the query it is nested in.
+func (a *analyzer) relationsNamed(name string) []scopeRel {
+	for _, sc := range []*scope{a.scope, a.outer} {
+		if sc == nil {
+			continue
+		}
+		var rels []scopeRel
+		for _, rel := range sc.rels {
+			if rel.alias == name {
+				rels = append(rels, rel)
+			}
+		}
+		if len(rels) > 0 {
+			return rels
+		}
+	}
+	return nil
+}
+
 // resolveColumn finds a column in this query's scope, falling back to the scope
 // of the query it is nested in, which is what a correlated subquery refers to.
 func (a *analyzer) resolveColumn(relation, column string) (scopeRel, core.ClassColumn, bool, error) {
