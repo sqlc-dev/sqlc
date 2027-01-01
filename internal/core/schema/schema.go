@@ -534,8 +534,11 @@ func declaredTypeName(tn *ast.TypeName) string {
 }
 
 func applyCreateFunction(cat *core.Catalog, stmt *ast.CreateFunctionStmt) error {
-	// A procedure returns nothing, so there is no result for a query to
-	// select and nothing worth recording.
+	if stmt.Procedure {
+		return applyCreateProcedure(cat, stmt)
+	}
+	// A function that only says what it returns through its OUT parameters
+	// isn't recorded.
 	if stmt.Func == nil || stmt.Func.Name == "" || stmt.ReturnType == nil {
 		return nil
 	}
@@ -570,6 +573,50 @@ func applyCreateFunction(cat *core.Catalog, stmt *ast.CreateFunctionStmt) error 
 		ReturnTypeOID: returnOID,
 		ReturnSet:     stmt.ReturnType != nil && stmt.ReturnType.Setof,
 		Args:          args,
+	})
+	return err
+}
+
+// procArgModes are the letters the catalog has for the modes of a parameter.
+// One declared without a mode is an input.
+var procArgModes = map[ast.FuncParamMode]string{
+	ast.FuncParamOut:      "o",
+	ast.FuncParamInOut:    "b",
+	ast.FuncParamVariadic: "v",
+	ast.FuncParamTable:    "t",
+}
+
+// applyCreateProcedure records a procedure with all of its parameters. A CALL
+// passes an argument for the output ones too, and returns them as a row.
+func applyCreateProcedure(cat *core.Catalog, stmt *ast.CreateFunctionStmt) error {
+	if stmt.Func == nil || stmt.Func.Name == "" {
+		return nil
+	}
+	nsOID, err := resolveOrCreateNamespace(cat, stmt.Func.Schema)
+	if err != nil {
+		return fmt.Errorf("procedure %q: %w", stmt.Func.Name, err)
+	}
+	var args []core.ProcArg
+	for _, item := range listItems(stmt.Params) {
+		p, ok := item.(*ast.FuncParam)
+		if !ok {
+			continue
+		}
+		oid, err := cat.ResolveType(p.Type)
+		if err != nil {
+			return fmt.Errorf("procedure %q: %w", stmt.Func.Name, err)
+		}
+		arg := core.ProcArg{TypeOID: oid, Mode: procArgModes[p.Mode], HasDefault: p.DefExpr != nil}
+		if p.Name != nil {
+			arg.Name = *p.Name
+		}
+		args = append(args, arg)
+	}
+	_, err = cat.CreateProc(core.ProcSpec{
+		Name:         stmt.Func.Name,
+		NamespaceOID: nsOID,
+		Kind:         "p",
+		Args:         args,
 	})
 	return err
 }

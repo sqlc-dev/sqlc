@@ -341,13 +341,23 @@ ORDER BY ord;
 -- name: FindProcsAnyNamespace :many
 SELECT oid, name, kind, return_type_oid, return_nullable, return_template
 FROM sql_proc
-WHERE name = ?;
+WHERE name = ? AND kind <> 'p';
 
 -- name: FindProcsInNamespaces :many
 SELECT oid, name, kind, return_type_oid, return_nullable, return_template
 FROM sql_proc
-WHERE name = sqlc.arg(name)
+WHERE name = sqlc.arg(name) AND kind <> 'p'
   AND namespace_oid IN (sqlc.slice(namespace_oids));
+
+-- name: FindProcedures :many
+SELECT oid, name, namespace_oid FROM sql_proc
+WHERE name = ? AND kind = 'p'
+ORDER BY oid DESC;
+
+-- name: ProcArgs :many
+SELECT name, type_oid, mode, has_default FROM sql_proc_arg
+WHERE proc_oid = ?
+ORDER BY ord;
 
 -- ============================= sql_operator ============================
 

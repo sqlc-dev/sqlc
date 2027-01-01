@@ -5,7 +5,9 @@ import "github.com/sqlc-dev/sqlc/internal/sql/format"
 type CreateFunctionStmt struct {
 	Tag NodeTag[CreateFunctionStmt] `json:"tag"`
 
-	Replace    bool      `json:"replace"`
+	Replace bool `json:"replace"`
+	// Procedure marks a CREATE PROCEDURE, which a query runs with CALL.
+	Procedure  bool      `json:"procedure,omitempty"`
 	Params     *List     `json:"params,omitempty"`
 	ReturnType *TypeName `json:"return_type,omitempty"`
 	Func       *FuncName `json:"func,omitempty"`

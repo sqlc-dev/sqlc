@@ -1129,14 +1129,7 @@ func (a *analyzer) pickOverload(overloads []core.ProcOverload, argTypes []int64)
 		}
 		score := 0
 		for j, oid := range argTypes {
-			switch {
-			case oid != 0 && oid == ov.ArgTypes[j]:
-				score += 3
-			case oid != 0 && slices.Contains(chains[j], ov.ArgTypes[j]):
-				score += 2
-			case a.isPolymorphicOID(ov.ArgTypes[j]):
-				score += 1
-			}
+			score += a.matchArg(oid, chains[j], ov.ArgTypes[j])
 		}
 		if score > bestScore {
 			best, bestScore = i, score
@@ -1146,6 +1139,20 @@ func (a *analyzer) pickOverload(overloads []core.ProcOverload, argTypes []int64)
 		return overloads[best]
 	}
 	return overloads[0]
+}
+
+// matchArg scores how well an argument, given by its type and the chain of
+// types that one resolves along, fits a parameter.
+func (a *analyzer) matchArg(oid int64, chain []int64, param int64) int {
+	switch {
+	case oid != 0 && oid == param:
+		return 3
+	case oid != 0 && slices.Contains(chain, param):
+		return 2
+	case a.isPolymorphicOID(param):
+		return 1
+	}
+	return 0
 }
 
 func funcCallName(f *ast.FuncCall) string {

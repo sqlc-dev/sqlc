@@ -1,0 +1,4 @@
+# package querytest
+query.sql:1:1: no procedure "create_todo" takes the arguments given
+query.sql:5:1: no procedure "create_todo" takes the arguments given
+query.sql:8:1: no procedure "create_todo" takes the arguments given

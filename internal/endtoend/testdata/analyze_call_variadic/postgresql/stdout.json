@@ -1,0 +1,41 @@
+[
+  {
+    "name": "VariadicArray",
+    "cmd": ":exec",
+    "columns": [],
+    "params": [
+      {
+        "number": 1,
+        "column": {
+          "name": "p_ids",
+          "type": {
+            "name": "array",
+            "args": [
+              {
+                "type": {
+                  "name": "integer"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "number": 2,
+        "column": {
+          "name": "p_tags",
+          "type": {
+            "name": "array",
+            "args": [
+              {
+                "type": {
+                  "name": "text"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+]
