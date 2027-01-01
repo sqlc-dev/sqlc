@@ -744,10 +744,45 @@ func (q *Queries) FindOperators(ctx context.Context, arg FindOperatorsParams) ([
 	return items, nil
 }
 
+const findProcedures = `-- name: FindProcedures :many
+SELECT oid, name, namespace_oid FROM sql_proc
+WHERE name = ? AND kind = 'p'
+ORDER BY oid DESC
+`
+
+type FindProceduresRow struct {
+	Oid          int64
+	Name         string
+	NamespaceOid sql.NullInt64
+}
+
+func (q *Queries) FindProcedures(ctx context.Context, name string) ([]FindProceduresRow, error) {
+	rows, err := q.db.QueryContext(ctx, findProcedures, name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FindProceduresRow
+	for rows.Next() {
+		var i FindProceduresRow
+		if err := rows.Scan(&i.Oid, &i.Name, &i.NamespaceOid); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const findProcsAnyNamespace = `-- name: FindProcsAnyNamespace :many
 SELECT oid, name, kind, return_type_oid, return_nullable, return_template
 FROM sql_proc
-WHERE name = ?
+WHERE name = ? AND kind <> 'p'
 `
 
 type FindProcsAnyNamespaceRow struct {
@@ -792,7 +827,7 @@ func (q *Queries) FindProcsAnyNamespace(ctx context.Context, name string) ([]Fin
 const findProcsInNamespaces = `-- name: FindProcsInNamespaces :many
 SELECT oid, name, kind, return_type_oid, return_nullable, return_template
 FROM sql_proc
-WHERE name = ?1
+WHERE name = ?1 AND kind <> 'p'
   AND namespace_oid IN (/*SLICE:namespace_oids*/?)
 `
 
@@ -1204,6 +1239,47 @@ func (q *Queries) ProcArgTypes(ctx context.Context, procOid int64) ([]int64, err
 			return nil, err
 		}
 		items = append(items, type_oid)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const procArgs = `-- name: ProcArgs :many
+SELECT name, type_oid, mode, has_default FROM sql_proc_arg
+WHERE proc_oid = ?
+ORDER BY ord
+`
+
+type ProcArgsRow struct {
+	Name       string
+	TypeOid    int64
+	Mode       string
+	HasDefault int64
+}
+
+func (q *Queries) ProcArgs(ctx context.Context, procOid int64) ([]ProcArgsRow, error) {
+	rows, err := q.db.QueryContext(ctx, procArgs, procOid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProcArgsRow
+	for rows.Next() {
+		var i ProcArgsRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.TypeOid,
+			&i.Mode,
+			&i.HasDefault,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

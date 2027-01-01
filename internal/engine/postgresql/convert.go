@@ -1095,6 +1095,7 @@ func convertCreateFunctionStmt(n *pg.CreateFunctionStmt) *ast.CreateFunctionStmt
 	}
 	return &ast.CreateFunctionStmt{
 		Replace:    n.Replace,
+		Procedure:  n.IsProcedure,
 		Func:       rel.FuncName(),
 		Params:     convertSlice(n.Parameters),
 		ReturnType: convertTypeName(n.ReturnType),

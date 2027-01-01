@@ -1887,7 +1887,8 @@ func (c *cc) convertProcedureInfo(n *pcast.ProcedureInfo) ast.Node {
 		})
 	}
 	return &ast.CreateFunctionStmt{
-		Params: &params,
+		Procedure: true,
+		Params:    &params,
 		Func: &ast.FuncName{
 			Schema: n.ProcedureName.Schema.L,
 			Name:   n.ProcedureName.Name.L,

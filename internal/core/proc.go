@@ -189,3 +189,51 @@ func (c *Catalog) FindProcs(name string, namespaceOIDs []int64) ([]ProcOverload,
 func (c *Catalog) procArgTypes(procOID int64) ([]int64, error) {
 	return c.q.ProcArgTypes(context.Background(), procOID)
 }
+
+// Procedure is a procedure a CALL can name, with all of its parameters,
+// output ones included.
+type Procedure struct {
+	OID          int64
+	Name         string
+	NamespaceOID int64
+	Args         []ProcArg
+}
+
+// FindProcedures returns the overloads of a procedure, the latest declared
+// first. An empty schema finds them in every one.
+func (c *Catalog) FindProcedures(schema, name string) ([]Procedure, error) {
+	ctx := context.Background()
+	var nsOID int64
+	if schema != "" {
+		oid, err := c.NamespaceOID(schema)
+		if err != nil {
+			return nil, nil
+		}
+		nsOID = oid
+	}
+	rows, err := c.q.FindProcedures(ctx, strings.ToLower(name))
+	if err != nil {
+		return nil, fmt.Errorf("find procedures %q: %w", name, err)
+	}
+	var out []Procedure
+	for _, r := range rows {
+		if schema != "" && r.NamespaceOid.Int64 != nsOID {
+			continue
+		}
+		args, err := c.q.ProcArgs(ctx, r.Oid)
+		if err != nil {
+			return nil, fmt.Errorf("procedure %q: %w", name, err)
+		}
+		p := Procedure{OID: r.Oid, Name: r.Name, NamespaceOID: r.NamespaceOid.Int64}
+		for _, arg := range args {
+			p.Args = append(p.Args, ProcArg{
+				Name:       arg.Name,
+				TypeOID:    arg.TypeOid,
+				Mode:       arg.Mode,
+				HasDefault: arg.HasDefault != 0,
+			})
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}

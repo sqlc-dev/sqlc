@@ -600,6 +600,7 @@ func translate(node *nodes.Node) (ast.Node, error) {
 			Func:       fn.FuncName(),
 			ReturnType: rt,
 			Replace:    n.Replace,
+			Procedure:  n.IsProcedure,
 			Params:     &ast.List{},
 			Options:    convertSlice(n.Options),
 		}
@@ -617,6 +618,11 @@ func translate(node *nodes.Node) (ast.Node, error) {
 				Name: &arg.Name,
 				Type: rel.TypeName(),
 				Mode: mode,
+			}
+			// A variadic parameter takes its values one by one, so it is
+			// recorded with the type of an element.
+			if mode != ast.FuncParamVariadic {
+				fp.Type.ArrayBounds = convertSlice(arg.ArgType.ArrayBounds)
 			}
 			if arg.Defexpr != nil {
 				fp.DefExpr = &ast.TODO{}
