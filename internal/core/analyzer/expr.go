@@ -3,6 +3,7 @@ package analyzer
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/sqlc-dev/sqlc/internal/core"
@@ -160,21 +161,36 @@ func (a *analyzer) typeColumnRef(c *ast.ColumnRef) (exprType, error) {
 		relation = parts[0]
 		column = parts[1]
 	}
-	rel, col, ok, err := a.resolveColumn(relation, column)
+	// Three parts name a schema, a table and a column. Failing that, the name is
+	// read as a field of a composite column, which has the column's type.
+	if len(parts) == 3 {
+		rel, col, ok, err := a.resolveColumn(parts[0], parts[1], parts[2])
+		if err != nil {
+			return exprType{}, err
+		}
+		if ok {
+			return columnType(rel, col), nil
+		}
+	}
+	rel, col, ok, err := a.resolveColumn("", relation, column)
 	if err != nil {
 		return exprType{}, err
 	}
 	// A dotted name may be a column's own, as ClickHouse names the columns
 	// a Nested column stores as n.a.
 	if !ok && relation != "" {
-		rel, col, ok, err = a.resolveColumn("", relation+"."+column)
+		rel, col, ok, err = a.resolveColumn("", "", relation+"."+column)
 		if err != nil {
 			return exprType{}, err
 		}
 	}
 	if !ok {
 		if relation != "" {
-			return exprType{}, fmt.Errorf("unknown column %q.%q", relation, column)
+			quoted := make([]string, 0, len(parts))
+			for _, part := range parts {
+				quoted = append(quoted, strconv.Quote(part))
+			}
+			return exprType{}, fmt.Errorf("unknown column %s", strings.Join(quoted, "."))
 		}
 		// The name may be one the target list assigned rather than one a
 		// relation offers.

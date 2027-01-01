@@ -133,8 +133,12 @@ func isStar(fields []string) bool {
 }
 
 func (a *analyzer) emitStar(rt *ast.ResTarget, fields []string) {
-	relName := ""
-	if len(fields) > 1 {
+	schema, relName := "", ""
+	switch len(fields) {
+	case 1:
+	case 3:
+		schema, relName = fields[0], fields[1]
+	default:
 		relName = fields[0]
 	}
 	// The star is reported along with the columns it covers, so the query text
@@ -145,7 +149,7 @@ func (a *analyzer) emitStar(rt *ast.ResTarget, fields []string) {
 	}
 	writable := true
 	for _, rel := range a.scope.rels {
-		if relName != "" && rel.alias != relName {
+		if relName != "" && !rel.named(schema, relName) {
 			continue
 		}
 		a.columns = slices.Grow(a.columns, len(rel.cols))

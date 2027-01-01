@@ -13,6 +13,9 @@ type scope struct {
 }
 
 type scopeRel struct {
+	// schema is set for a table bound under its own name, the only kind of
+	// relation a schema-qualified column reference can name.
+	schema   string
 	alias    string
 	classOID int64
 	// qualified is set for a relation whose columns are only found under its
@@ -21,6 +24,11 @@ type scopeRel struct {
 	// cols is the catalog's column list, held as-is rather than copied into a
 	// scope-local column type.
 	cols []core.ClassColumn
+}
+
+// named reports whether relation, optionally qualified by schema, refers to r.
+func (r scopeRel) named(schema, relation string) bool {
+	return r.alias == relation && (schema == "" || r.schema == schema)
 }
 
 func (a *analyzer) buildScope(from *ast.List) (*scope, error) {
@@ -226,11 +234,13 @@ func (a *analyzer) bindRangeVar(rv *ast.RangeVar) (scopeRel, error) {
 		return scopeRel{}, fmt.Errorf("relation %q.%q: %w", schema, relName, err)
 	}
 	rel := scopeRel{
+		schema:   schema,
 		alias:    relName,
 		classOID: classOID,
 	}
 	if rv.Alias != nil && rv.Alias.Aliasname != nil && *rv.Alias.Aliasname != "" {
 		rel.alias = *rv.Alias.Aliasname
+		rel.schema = ""
 	}
 
 	cols, err := a.cat.ClassColumns(classOID)
@@ -247,21 +257,21 @@ func (a *analyzer) bindRangeVar(rv *ast.RangeVar) (scopeRel, error) {
 
 // resolveColumn finds a column in this query's scope, falling back to the scope
 // of the query it is nested in, which is what a correlated subquery refers to.
-func (a *analyzer) resolveColumn(relation, column string) (scopeRel, core.ClassColumn, bool, error) {
-	rel, col, ok, err := a.scope.resolveColumn(relation, column)
+func (a *analyzer) resolveColumn(schema, relation, column string) (scopeRel, core.ClassColumn, bool, error) {
+	rel, col, ok, err := a.scope.resolveColumn(schema, relation, column)
 	if err != nil || ok {
 		return rel, col, ok, err
 	}
 	if a.outer != nil {
-		return a.outer.resolveColumn(relation, column)
+		return a.outer.resolveColumn(schema, relation, column)
 	}
 	return rel, col, false, nil
 }
 
 // resolveColumn finds the single column named column, optionally qualified by
-// relation. It reports an error when more than one relation in scope offers
-// that name.
-func (s *scope) resolveColumn(relation, column string) (rel scopeRel, col core.ClassColumn, ok bool, err error) {
+// relation, and relation by schema. It reports an error when more than one
+// relation in scope offers that name.
+func (s *scope) resolveColumn(schema, relation, column string) (rel scopeRel, col core.ClassColumn, ok bool, err error) {
 	// A statement whose scope is not built yet offers no columns. Report the
 	// column as unresolved and let the caller say so, rather than crashing on
 	// the way to the same answer.
@@ -270,7 +280,7 @@ func (s *scope) resolveColumn(relation, column string) (rel scopeRel, col core.C
 	}
 	found := 0
 	for _, r := range s.rels {
-		if relation != "" && r.alias != relation {
+		if relation != "" && !r.named(schema, relation) {
 			continue
 		}
 		if relation == "" && r.qualified {
