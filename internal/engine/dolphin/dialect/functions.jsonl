@@ -78,7 +78,7 @@
 {"name":"DAYOFYEAR","args":[{"type":"date"}],"returns":"int"}
 {"name":"DEFAULT","args":[{"type":"any"}],"returns":"any"}
 {"name":"DEGREES","args":[{"type":"double precision"}],"returns":"int"}
-{"name":"DENSE_RANK","returns":"int"}
+{"name":"DENSE_RANK","returns":"bigint unsigned"}
 {"name":"DISTINCT","args":[{"type":"any"}],"returns":"any"}
 {"name":"ELT","args":[{"type":"int"},{"type":"text","mode":"v"}],"returns":"text"}
 {"name":"EXP","args":[{"type":"int"}],"returns":"double precision"}
@@ -89,7 +89,7 @@
 {"name":"EXTRACTVALUE","args":[{"type":"text"},{"type":"text"}],"returns":"any"}
 {"name":"FIELD","args":[{"type":"text"},{"type":"text"},{"type":"text","mode":"v"}],"returns":"text"}
 {"name":"FIND_IN_SET","args":[{"type":"text"},{"type":"text"}],"returns":"int"}
-{"name":"FIRST_VALUE","args":[{"type":"any"}],"returns":"any"}
+{"name":"FIRST_VALUE","args":[{"type":"any"}],"returns":"any","nullable":true}
 {"name":"FLOOR","args":[{"type":"double precision"}],"returns":"int"}
 {"name":"FORMAT","args":[{"type":"int"},{"type":"int"}],"returns":"text"}
 {"name":"FORMAT_BYTES","args":[{"type":"int"}],"returns":"text"}
@@ -164,13 +164,13 @@
 {"name":"JSON_UNQUOTE","args":[{"type":"text"}],"returns":"json"}
 {"name":"JSON_VALID","args":[{"type":"text"}],"returns":"bool"}
 {"name":"JSON_VALUE","args":[{"type":"text"},{"type":"text"}],"returns":"any"}
-{"name":"LAG","args":[{"type":"any"},{"type":"int","has_default":true},{"type":"any","has_default":true}],"returns":"any"}
+{"name":"LAG","args":[{"type":"any"},{"type":"int","has_default":true},{"type":"any","has_default":true}],"returns":"any","nullable":true}
 {"name":"LAST_DAY","args":[{"type":"date"}],"returns":"date"}
 {"name":"LAST_INSERT_ID","returns":"bigint"}
 {"name":"LAST_INSERT_ID","args":[{"type":"any"}],"returns":"bigint"}
-{"name":"LAST_VALUE","args":[{"type":"any"}],"returns":"any"}
+{"name":"LAST_VALUE","args":[{"type":"any"}],"returns":"any","nullable":true}
 {"name":"LCASE","args":[{"type":"text"}],"returns":"text"}
-{"name":"LEAD","args":[{"type":"any"},{"type":"int","has_default":true},{"type":"any","has_default":true}],"returns":"any"}
+{"name":"LEAD","args":[{"type":"any"},{"type":"int","has_default":true},{"type":"any","has_default":true}],"returns":"any","nullable":true}
 {"name":"LEAST","args":[{"type":"any"},{"type":"any"},{"type":"any","mode":"v"}],"returns":"any"}
 {"name":"LEFT","args":[{"type":"text"},{"type":"int"}],"returns":"text"}
 {"name":"LENGTH","args":[{"type":"text"}],"returns":"int"}
@@ -221,8 +221,8 @@
 {"name":"NOW","returns":"datetime"}
 {"name":"NEXTVAL","args":[{"type":"any"}],"returns":"int"}
 {"name":"NOW","args":[{"type":"int"}],"returns":"datetime"}
-{"name":"NTH_VALUE","args":[{"type":"any"},{"type":"int"}],"returns":"any"}
-{"name":"NTILE","args":[{"type":"int"}],"returns":"int"}
+{"name":"NTH_VALUE","args":[{"type":"any"},{"type":"int"}],"returns":"any","nullable":true}
+{"name":"NTILE","args":[{"type":"int"}],"returns":"bigint unsigned"}
 {"name":"NULLIF","args":[{"type":"any"},{"type":"any"}],"returns":"any"}
 {"name":"OCT","args":[{"type":"bigint"}],"returns":"text"}
 {"name":"OCTET_LENGTH","args":[{"type":"text"}],"returns":"int"}
@@ -244,7 +244,7 @@
 {"name":"RAND","returns":"double precision"}
 {"name":"RAND","args":[{"type":"int"}],"returns":"double precision"}
 {"name":"RANDOM_BYTES","args":[{"type":"int"}],"returns":"binary"}
-{"name":"RANK","returns":"int"}
+{"name":"RANK","returns":"bigint unsigned"}
 {"name":"REGEXP_INSTR","args":[{"type":"text"},{"type":"text"},{"type":"int","has_default":true},{"type":"int","has_default":true},{"type":"int","has_default":true},{"type":"text","has_default":true}],"returns":"int"}
 {"name":"REGEXP_LIKE","args":[{"type":"text"},{"type":"text"},{"type":"text","has_default":true}],"returns":"bool"}
 {"name":"REGEXP_REPLACE","args":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"int","has_default":true},{"type":"int","has_default":true},{"type":"text","has_default":true}],"returns":"text"}
@@ -259,7 +259,7 @@
 {"name":"ROUND","args":[{"type":"double precision"}],"returns":"double precision"}
 {"name":"ROUND","args":[{"type":"double precision"},{"type":"double precision"}],"returns":"double precision"}
 {"name":"ROW_COUNT","returns":"bigint"}
-{"name":"ROW_NUMBER","returns":"int"}
+{"name":"ROW_NUMBER","returns":"bigint unsigned"}
 {"name":"RPAD","args":[{"type":"text"},{"type":"int"},{"type":"text"}],"returns":"text"}
 {"name":"RTRIM","args":[{"type":"text"}],"returns":"text"}
 {"name":"SCHEMA","returns":"text"}

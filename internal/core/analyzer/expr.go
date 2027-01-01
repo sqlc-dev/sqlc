@@ -89,6 +89,9 @@ func (a *analyzer) typeExpr(n ast.Node) (exprType, error) {
 		return a.typeExpr(e.Arg)
 
 	case *ast.IntervalExpr:
+		if _, err := a.typeExpr(e.Value); err != nil {
+			return exprType{}, err
+		}
 		// A dialect with no interval type of its own leaves it untyped.
 		oid, err := a.cat.TypeOID("interval")
 		if err != nil {
