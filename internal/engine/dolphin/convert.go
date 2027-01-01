@@ -21,10 +21,6 @@ type cc struct {
 	// lowercasing them for case-insensitive catalog matching; the format
 	// parser sets it (see NewFormatParser).
 	preserveCase bool
-	// windows converts window functions and the WINDOW clause instead of
-	// leaving them as TODO nodes; the core analyzer's parser sets it (see
-	// NewCoreParser).
-	windows bool
 }
 
 func todo(n pcast.Node) *ast.TODO {
@@ -688,10 +684,8 @@ func (c *cc) convertSelectStmt(n *pcast.SelectStmt) *ast.SelectStmt {
 		windowClause.Items = append(windowClause.Items, orderByClause)
 	}
 
-	if c.windows {
-		for i := range n.WindowSpecs {
-			windowClause.Items = append(windowClause.Items, c.convertWindowSpec(&n.WindowSpecs[i]))
-		}
+	for i := range n.WindowSpecs {
+		windowClause.Items = append(windowClause.Items, c.convertWindowSpec(&n.WindowSpecs[i]))
 	}
 
 	op, all := c.convertSetOprType(n.AfterSetOperator)
@@ -1856,9 +1850,6 @@ func (c *cc) convertWhenClause(n *pcast.WhenClause) ast.Node {
 }
 
 func (c *cc) convertWindowFuncExpr(n *pcast.WindowFuncExpr) ast.Node {
-	if !c.windows {
-		return todo(n)
-	}
 	name := c.identifier(n.Name)
 	fn := &ast.FuncCall{
 		Func: &ast.FuncName{

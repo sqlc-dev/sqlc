@@ -1,6 +1,0 @@
-CREATE TABLE worker (
-    id INTEGER PRIMARY KEY,
-    url VARCHAR(20) NOT NULL,
-    n INTEGER NOT NULL,
-    started_at DATETIME NOT NULL
-);

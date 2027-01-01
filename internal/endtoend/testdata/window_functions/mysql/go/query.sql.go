@@ -243,3 +243,30 @@ func (q *Queries) RowsFrame(ctx context.Context, arg RowsFrameParams) ([]RowsFra
 	}
 	return items, nil
 }
+
+const unaliased = `-- name: Unaliased :many
+SELECT row_number() OVER (ORDER BY id) FROM worker
+`
+
+func (q *Queries) Unaliased(ctx context.Context) ([]uint64, error) {
+	rows, err := q.db.QueryContext(ctx, unaliased)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uint64
+	for rows.Next() {
+		var row_number uint64
+		if err := rows.Scan(&row_number); err != nil {
+			return nil, err
+		}
+		items = append(items, row_number)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -1,6 +1,9 @@
 -- name: RowNumber :many
 SELECT id, row_number() OVER (ORDER BY id) AS n FROM worker;
 
+-- name: Unaliased :many
+SELECT row_number() OVER (ORDER BY id) FROM worker;
+
 -- name: CountByBucket :many
 SELECT id, count(id) OVER (PARTITION BY n + ?) AS total FROM worker;
 
