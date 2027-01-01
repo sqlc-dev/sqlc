@@ -1,2 +1,4 @@
 # package querytest
 query.sql:1:1: where: unknown column "public"."items"."id"
+query.sql:5:1: unknown relation "public"."items"
+query.sql:8:1: unknown relation "public"."items"

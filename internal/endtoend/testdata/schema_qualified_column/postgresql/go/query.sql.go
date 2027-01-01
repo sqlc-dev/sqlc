@@ -39,6 +39,24 @@ func (q *Queries) CorrelatedSubquery(ctx context.Context, name sql.NullString) (
 	return items, nil
 }
 
+const countStarQualified = `-- name: CountStarQualified :one
+SELECT count(archive.items.*) AS archived, max(public.items.id)::int AS max_id
+FROM public.items
+LEFT JOIN archive.items ON archive.items.id = public.items.id
+`
+
+type CountStarQualifiedRow struct {
+	Archived int64
+	MaxID    int32
+}
+
+func (q *Queries) CountStarQualified(ctx context.Context) (CountStarQualifiedRow, error) {
+	row := q.db.QueryRowContext(ctx, countStarQualified)
+	var i CountStarQualifiedRow
+	err := row.Scan(&i.Archived, &i.MaxID)
+	return i, err
+}
+
 const deleteQualified = `-- name: DeleteQualified :many
 DELETE FROM public.items WHERE public.items.id = $1 RETURNING public.items.name
 `

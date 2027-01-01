@@ -32,3 +32,8 @@ DELETE FROM public.items WHERE public.items.id = $1 RETURNING public.items.name;
 -- https://github.com/sqlc-dev/sqlc/issues/4827
 WITH items AS (SELECT 'x'::text AS id)
 SELECT public.items.id FROM public.items WHERE public.items.id = $1;
+
+-- name: CountStarQualified :one
+SELECT count(archive.items.*) AS archived, max(public.items.id)::int AS max_id
+FROM public.items
+LEFT JOIN archive.items ON archive.items.id = public.items.id;

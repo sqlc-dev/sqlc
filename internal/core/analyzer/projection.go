@@ -1,6 +1,7 @@
 package analyzer
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -15,8 +16,7 @@ func (a *analyzer) projectTarget(rt *ast.ResTarget) error {
 	if cr, ok := rt.Val.(*ast.ColumnRef); ok {
 		fields = flattenFields(cr.Fields)
 		if isStar(fields) {
-			a.emitStar(rt, fields)
-			return nil
+			return a.emitStar(rt, fields)
 		}
 	}
 
@@ -132,14 +132,25 @@ func isStar(fields []string) bool {
 	return len(fields) > 0 && fields[len(fields)-1] == "*"
 }
 
-func (a *analyzer) emitStar(rt *ast.ResTarget, fields []string) {
-	schema, relName := "", ""
-	switch len(fields) {
-	case 1:
-	case 3:
-		schema, relName = fields[0], fields[1]
-	default:
-		relName = fields[0]
+func (a *analyzer) emitStar(rt *ast.ResTarget, fields []string) error {
+	rels := a.scope.rels
+	if name := fields[:len(fields)-1]; len(name) > 0 {
+		schema, relName := "", name[len(name)-1]
+		if len(name) > 1 {
+			schema = name[len(name)-2]
+		}
+		rels = a.relationsNamed(schema, relName)
+		// The star of a column expands a composite value rather than a
+		// relation, as DuckDB's struct_column.* does.
+		if len(rels) == 0 {
+			_, _, ok, err := a.resolveColumn("", schema, relName)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return fmt.Errorf("unknown relation %s", quoteName(name))
+			}
+		}
 	}
 	// The star is reported along with the columns it covers, so the query text
 	// can be rewritten to name them.
@@ -148,10 +159,7 @@ func (a *analyzer) emitStar(rt *ast.ResTarget, fields []string) {
 		star.Alias = *rt.Name
 	}
 	writable := true
-	for _, rel := range a.scope.rels {
-		if relName != "" && !rel.named(schema, relName) {
-			continue
-		}
+	for _, rel := range rels {
 		a.columns = slices.Grow(a.columns, len(rel.cols))
 		star.Columns = slices.Grow(star.Columns, len(rel.cols))
 		writable = writable && !repeatsColumn(rel)
@@ -184,6 +192,7 @@ func (a *analyzer) emitStar(rt *ast.ResTarget, fields []string) {
 	if writable {
 		a.recordStar(star)
 	}
+	return nil
 }
 
 // repeatsColumn reports whether two of a relation's columns share a name.
