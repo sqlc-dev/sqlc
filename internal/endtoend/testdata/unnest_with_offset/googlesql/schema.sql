@@ -1,0 +1,4 @@
+CREATE TABLE orders (
+  id INT64 NOT NULL,
+  tags ARRAY<STRING(MAX)>,
+) PRIMARY KEY (id);

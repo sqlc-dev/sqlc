@@ -63,6 +63,10 @@ const FlagBoolType = "types.bool"
 // placeholder in one is typed as.
 const FlagLimitType = "types.limit"
 
+// FlagOrdinalityType holds the type of the column that numbers the rows of a
+// function called in FROM, as WITH ORDINALITY does.
+const FlagOrdinalityType = "types.ordinality"
+
 // FlagUntypedType holds the type a placeholder takes when nothing in the
 // query constrains it, for a dialect that gives such a placeholder one.
 const FlagUntypedType = "types.untyped"
@@ -165,6 +169,17 @@ func (c *Catalog) BoolTypeOID() (int64, error) {
 func (c *Catalog) LimitTypeOID() (int64, error) {
 	if c.dialectOID != 0 {
 		if name, _ := c.DialectFlag(c.dialectOID, FlagLimitType); name != "" {
+			return c.TypeOID(name)
+		}
+	}
+	return c.ConstTypeOID(ConstInteger)
+}
+
+// OrdinalityTypeOID returns the type of the column that numbers the rows of a
+// function called in FROM, falling back to the type of an integer literal.
+func (c *Catalog) OrdinalityTypeOID() (int64, error) {
+	if c.dialectOID != 0 {
+		if name, _ := c.DialectFlag(c.dialectOID, FlagOrdinalityType); name != "" {
 			return c.TypeOID(name)
 		}
 	}

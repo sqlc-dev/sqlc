@@ -238,12 +238,26 @@ func (c *cc) convertTablePathExpression(n *zjast.TablePathExpression) ast.Node {
 			Functions: &ast.List{
 				Items: []ast.Node{c.convertUnnestExpression(n.UnnestExpr)},
 			},
-			Alias: convertAlias(n.Alias),
+			Alias:  convertAlias(n.Alias),
+			Offset: convertWithOffset(n.Offset),
 		}
 	}
 	rv := parseRangeVar(n.Path)
 	rv.Alias = convertAlias(n.Alias)
 	return rv
+}
+
+// convertWithOffset returns the name a WITH OFFSET clause gives the position
+// of each element, which is offset unless the clause has an alias.
+func convertWithOffset(n *zjast.WithOffset) *string {
+	if n == nil {
+		return nil
+	}
+	name := "offset"
+	if n.Alias != nil && n.Alias.Identifier != nil {
+		name = identifier(n.Alias.Identifier.Name)
+	}
+	return &name
 }
 
 func (c *cc) convertUnnestExpression(n *zjast.UnnestExpression) *ast.FuncCall {
