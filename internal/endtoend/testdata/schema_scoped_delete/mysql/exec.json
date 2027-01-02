@@ -1,5 +1,5 @@
 {
-    "contexts": ["base"],
+    "contexts": ["base", "core"],
     "meta": {
         "invalid_schema": true
     }

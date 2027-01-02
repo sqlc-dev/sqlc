@@ -1,5 +1,5 @@
 {
   "command": "parse",
   "args": ["--dialect", "duckdb", "query.sql"],
-  "contexts": ["base"]
+  "contexts": ["base", "core"]
 }

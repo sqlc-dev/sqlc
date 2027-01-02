@@ -160,11 +160,12 @@ There is only one set of committed golden files, so every context is expected
 to generate identical code.
 
 The `core` context generates every case through the analysis core
-(`SQLCEXPERIMENT=coreanalyzer`). The two paths still disagree, so it is opt-in
-and needs no database:
+(`SQLCEXPERIMENT=coreanalyzer`) and needs no database. The two paths still
+disagree on some cases, and those list `"contexts": ["base", "managed-db"]` to
+stay out of it. Once the core analyzer gets such a case right, remove the list:
 
 ```bash
-SQLC_TEST_CORE=1 go test ./internal/endtoend -run 'TestReplay/core'
+go test ./internal/endtoend -run 'TestReplay/core'
 ```
 
 Go aborts a test binary on panic, so a case that panics the core analyzer ends

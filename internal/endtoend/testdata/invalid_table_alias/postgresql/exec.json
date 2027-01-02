@@ -1,3 +1,4 @@
 {
-    "os": ["darwin", "linux"]
+    "os": ["darwin", "linux"],
+    "contexts": ["base", "managed-db"]
 }
