@@ -70,6 +70,11 @@ type Settings struct {
 	// placeholder in one is typed as. Unset, it is the integer literal's.
 	Limit string `json:"limit,omitempty"`
 
+	// Ordinality names the type of the column that numbers the rows of a
+	// function called in FROM, as WITH ORDINALITY does. It defaults to the
+	// integer literal type.
+	Ordinality string `json:"ordinality,omitempty"`
+
 	// Untyped names the type a placeholder takes when nothing in the query
 	// constrains it. Unset, such a placeholder stays untyped.
 	Untyped string `json:"untyped,omitempty"`
@@ -685,9 +690,10 @@ func (b *builder) consts() error {
 		}
 	}
 	for key, name := range map[string]string{
-		core.FlagBoolType:    b.settings.Bool,
-		core.FlagLimitType:   b.settings.Limit,
-		core.FlagUntypedType: b.settings.Untyped,
+		core.FlagBoolType:       b.settings.Bool,
+		core.FlagLimitType:      b.settings.Limit,
+		core.FlagOrdinalityType: b.settings.Ordinality,
+		core.FlagUntypedType:    b.settings.Untyped,
 	} {
 		if name == "" {
 			continue

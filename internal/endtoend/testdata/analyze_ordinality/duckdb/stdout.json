@@ -1,0 +1,35 @@
+[
+  {
+    "name": "DefaultName",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "ordinality",
+        "type": {
+          "name": "bigint"
+        }
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Renamed",
+    "cmd": ":many",
+    "columns": [
+      {
+        "name": "id",
+        "type": {
+          "name": "integer"
+        },
+        "table": "events"
+      },
+      {
+        "name": "n",
+        "type": {
+          "name": "bigint"
+        }
+      }
+    ],
+    "params": []
+  }
+]

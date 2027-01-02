@@ -5,12 +5,15 @@ import "github.com/sqlc-dev/sqlc/internal/sql/format"
 type RangeFunction struct {
 	Tag NodeTag[RangeFunction] `json:"tag"`
 
-	Lateral    bool   `json:"lateral"`
-	Ordinality bool   `json:"ordinality"`
-	IsRowsfrom bool   `json:"is_rowsfrom"`
-	Functions  *List  `json:"functions,omitempty"`
-	Alias      *Alias `json:"alias,omitempty"`
-	Coldeflist *List  `json:"coldeflist,omitempty"`
+	Lateral    bool `json:"lateral"`
+	Ordinality bool `json:"ordinality"`
+	// Offset names the relation GoogleSQL's WITH OFFSET adds next to the
+	// function's, holding each element's position. It is nil without one.
+	Offset     *string `json:"offset,omitempty"`
+	IsRowsfrom bool    `json:"is_rowsfrom"`
+	Functions  *List   `json:"functions,omitempty"`
+	Alias      *Alias  `json:"alias,omitempty"`
+	Coldeflist *List   `json:"coldeflist,omitempty"`
 }
 
 func (n *RangeFunction) Pos() int {
@@ -31,6 +34,10 @@ func (n *RangeFunction) Format(buf *TrackedBuffer, d format.Dialect) {
 	if n.Alias != nil {
 		buf.WriteString(" AS ")
 		buf.astFormat(n.Alias, d)
+	}
+	if n.Offset != nil {
+		buf.WriteString(" WITH OFFSET AS ")
+		buf.WriteString(d.QuoteIdent(*n.Offset))
 	}
 }
 

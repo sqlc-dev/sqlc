@@ -66,6 +66,15 @@ func (a *analyzer) appendFromItem(sc *scope, item ast.Node) error {
 			return err
 		}
 		sc.rels = append(sc.rels, rel)
+		if v.Offset != nil {
+			// The offset is a name of its own in the scope, not a column of
+			// the function's relation.
+			col, err := a.positionColumn(*v.Offset)
+			if err != nil {
+				return err
+			}
+			sc.rels = append(sc.rels, scopeRel{alias: col.Name, cols: []core.ClassColumn{col}})
+		}
 		return nil
 	case *ast.RangeSubselect:
 		rel, err := a.bindRangeSubselect(v)
@@ -112,6 +121,13 @@ func (a *analyzer) bindRangeFunction(rf *ast.RangeFunction) (scopeRel, error) {
 		rel.cols = append(rel.cols, col)
 	}
 	rel.alias = rel.cols[0].Name
+	if rf.Ordinality {
+		col, err := a.positionColumn("ordinality")
+		if err != nil {
+			return scopeRel{}, err
+		}
+		rel.cols = append(rel.cols, col)
+	}
 
 	if rf.Alias != nil {
 		// The alias of a single function names its column too, as
@@ -125,6 +141,16 @@ func (a *analyzer) bindRangeFunction(rf *ast.RangeFunction) (scopeRel, error) {
 		renameColumns(&rel, rf.Alias.Colnames)
 	}
 	return rel, nil
+}
+
+// positionColumn is the column that numbers the rows of a function called in
+// FROM.
+func (a *analyzer) positionColumn(name string) (core.ClassColumn, error) {
+	oid, err := a.cat.OrdinalityTypeOID()
+	if err != nil {
+		return core.ClassColumn{}, err
+	}
+	return core.ClassColumn{Name: name, TypeOID: oid, NotNull: true}, nil
 }
 
 // rangeFunctionColumn is the column a function called in FROM yields.
