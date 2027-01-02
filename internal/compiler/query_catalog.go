@@ -70,8 +70,9 @@ type cteState struct {
 }
 
 // hasTable reports whether any schema of the catalog has a table called
-// name. QueryCatalog.GetTable matches CTEs by bare name and ignores the
-// schema, so a CTE with that name would hide the table everywhere.
+// name. QueryCatalog holds the CTEs of every nested WITH clause in one map, so
+// a CTE with that name would hide the table from unqualified references in the
+// whole statement.
 func hasTable(c *catalog.Catalog, name string) bool {
 	for _, s := range c.Schemas {
 		for _, t := range s.Tables {
@@ -184,8 +185,8 @@ func ConvertColumn(rel *ast.TableName, c *catalog.Column) *Column {
 }
 
 func (qc QueryCatalog) GetTable(rel *ast.TableName) (*Table, error) {
-	cte, exists := qc.ctes[rel.Name]
-	if exists {
+	// Only an unqualified name can refer to a CTE.
+	if cte, ok := qc.ctes[rel.Name]; ok && rel.Schema == "" && rel.Catalog == "" {
 		return &Table{Rel: rel, Columns: cte.Columns}, nil
 	}
 	src, err := qc.catalog.GetTable(rel)
