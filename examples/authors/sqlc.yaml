@@ -8,8 +8,6 @@ sql:
   engine: postgresql
   database:
     uri: "${VET_TEST_EXAMPLES_POSTGRES_AUTHORS}"
-  analyzer:
-    database: false
   rules:
   - sqlc/db-prepare
   - postgresql-query-too-costly

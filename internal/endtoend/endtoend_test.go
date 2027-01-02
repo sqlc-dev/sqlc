@@ -7,6 +7,7 @@ import (
 	"os"
 	osexec "os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -120,13 +121,24 @@ func BenchmarkExamples(b *testing.B) {
 	}
 }
 
+// useLegacyAnalyzer opts every package that can use the legacy analyzer in to
+// it.
+func useLegacyAnalyzer(c *config.Config) {
+	for i := range c.SQL {
+		switch c.SQL[i].Engine {
+		case config.EnginePostgreSQL, config.EngineMySQL, config.EngineSQLite:
+			c.SQL[i].Analyzer.UseLegacyAnalyzer = true
+		}
+	}
+}
+
+// legacyWarning is what sqlc prints for a package that uses the legacy
+// analyzer. Only the core context, which runs a case's own config, compares it.
+var legacyWarning = regexp.MustCompile(`(?m)^warning: analyzer\.use_legacy_analyzer .*\n`)
+
 type textContext struct {
 	Mutate  func(*testing.T, string) func(*config.Config)
 	Enabled func() bool
-	// Experiments names the experiments every case in this context runs
-	// with. A case's own SQLCEXPERIMENT is appended to these, so a case can
-	// still turn one back off with the "no" prefix.
-	Experiments func() []string
 }
 
 func TestReplay(t *testing.T) {
@@ -197,12 +209,14 @@ func TestReplay(t *testing.T) {
 
 	contexts := map[string]textContext{
 		"base": {
-			Mutate:  func(t *testing.T, path string) func(*config.Config) { return func(c *config.Config) {} },
+			Mutate:  func(t *testing.T, path string) func(*config.Config) { return useLegacyAnalyzer },
 			Enabled: func() bool { return true },
 		},
 		"managed-db": {
 			Mutate: func(t *testing.T, path string) func(*config.Config) {
 				return func(c *config.Config) {
+					useLegacyAnalyzer(c)
+
 					// Add all servers - tests will fail if database isn't available
 					c.Servers = []config.Server{
 						{
@@ -242,11 +256,10 @@ func TestReplay(t *testing.T) {
 				return postgresURI != "" || mysqlURI != ""
 			},
 		},
+		// core runs each case as committed, so through the core analyzer. A case
+		// it doesn't get right yet leaves "core" out of its contexts.
 		"core": {
-			Mutate:      func(t *testing.T, path string) func(*config.Config) { return func(c *config.Config) {} },
-			Experiments: func() []string { return []string{"coreanalyzer"} },
-			// The core needs no database, so nothing gates this. A case the two
-			// paths still disagree on leaves "core" out of its contexts.
+			Mutate:  func(t *testing.T, path string) func(*config.Config) { return func(c *config.Config) {} },
 			Enabled: func() bool { return true },
 		},
 	}
@@ -290,14 +303,9 @@ func TestReplay(t *testing.T) {
 					}
 				}
 
-				experiments := args.Env["SQLCEXPERIMENT"]
-				if testctx.Experiments != nil {
-					experiments = strings.Join(append(testctx.Experiments(), experiments), ",")
-				}
-
 				opts := cmd.Options{
 					Env: cmd.Env{
-						Experiment: opts.ExperimentFromString(experiments),
+						Experiment: opts.ExperimentFromString(args.Env["SQLCEXPERIMENT"]),
 					},
 					Stderr:       &stderr,
 					MutateConfig: testctx.Mutate(t, path),
@@ -343,13 +351,18 @@ func TestReplay(t *testing.T) {
 					t.Fatalf("unknown command")
 				}
 
+				actual := stderr.String()
+				if name != "core" {
+					actual = legacyWarning.ReplaceAllString(actual, "")
+				}
+
 				if len(expected) == 0 && err != nil {
 					t.Fatalf("sqlc %s failed: %s", args.Command, stderr.String())
 				}
 
 				diff := cmp.Diff(
 					strings.TrimSpace(expected),
-					strings.TrimSpace(stderr.String()),
+					strings.TrimSpace(actual),
 					stderrTransformer(),
 				)
 				if diff != "" {

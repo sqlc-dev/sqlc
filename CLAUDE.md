@@ -13,9 +13,9 @@ This document provides essential information for working with the sqlc codebase,
 ## Ship the Core Analyzer
 
 The core analyzer (`/internal/core/analyzer/`) replaces the original analyzer
-and the database-backed analyzer. It will become the default in the next
-version (the one after 1.32.0), and the only analyzer in the version after
-that. See [#4787](https://github.com/sqlc-dev/sqlc/issues/4787).
+and the database-backed analyzer. It is the default since 1.33.0, and will be
+the only analyzer in 1.34.0. Until then, a package can go back to the old ones
+with `use_legacy_analyzer: true` in its `analyzer` config. See [#4787](https://github.com/sqlc-dev/sqlc/issues/4787).
 
 - **The existing analyzers are frozen, bugs and all.** Don't fix or extend
   them: the original one in `/internal/compiler/` (`analyze.go`,
@@ -23,7 +23,7 @@ that. See [#4787](https://github.com/sqlc-dev/sqlc/issues/4787).
   `/internal/engine/postgresql/analyzer/` and
   `/internal/engine/sqlite/analyzer/`.
 - **Issues:** open issues that are fixed with the core analyzer are marked as
-  completed. To check one, reproduce it with `SQLCEXPERIMENT=coreanalyzer`.
+  completed. To check one, reproduce it without `use_legacy_analyzer`.
 - **Pull requests:** any that change the old analyzers are closed.
 
 ## Database Setup with sqlc-test-setup
@@ -151,18 +151,19 @@ stdout against `stdout.json` (or `stdout.txt` for a command that does not
 print JSON). A case that is expected to fail commits its `stderr.txt`. Regenerate a golden by running the command in its directory and
 writing the output back over the committed file.
 
-`TestReplay` runs the whole corpus once per *context*. `base` runs each case as
-committed and `managed-db` reruns it against a live database, so a context can
-change the config a case is generated with and the experiments it is generated
-under. A case restricts itself to some of them with `"contexts": [...]` in its
-`exec.json`, and commits per-context expected errors as `stderr/<context>.txt`.
+`TestReplay` runs the whole corpus once per *context*, which can change the
+config a case is generated with: `core`, `base`, and `managed-db`, which runs
+against a live database. A case restricts itself to some of them with
+`"contexts": [...]` in its `exec.json`, and commits per-context expected errors
+as `stderr/<context>.txt`.
 There is only one set of committed golden files, so every context is expected
 to generate identical code.
 
-The `core` context generates every case through the analysis core
-(`SQLCEXPERIMENT=coreanalyzer`) and needs no database. The two paths still
-disagree on some cases, and those list `"contexts": ["base", "managed-db"]` to
-stay out of it. Once the core analyzer gets such a case right, remove the list:
+The `core` context runs each case with the config as committed, so every case
+goes through the core analyzer. The `base` and `managed-db` contexts set
+`use_legacy_analyzer` on PostgreSQL, MySQL and SQLite packages. The two
+analyzers still disagree on some cases, and those leave `core` out of their
+`contexts`. Once the core analyzer gets such a case right, add it:
 
 ```bash
 go test ./internal/endtoend -run 'TestReplay/core'

@@ -1,6 +1,4 @@
 {
   "command": "generate",
-  "env": {
-    "SQLCEXPERIMENT": "coreanalyzer"
-  }
+  "contexts": ["core"]
 }

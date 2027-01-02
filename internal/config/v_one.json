@@ -80,6 +80,9 @@
                         "properties": {
                             "database": {
                                 "type": "boolean"
+                            },
+                            "use_legacy_analyzer": {
+                                "type": "boolean"
                             }
                         }
                     },

@@ -141,7 +141,7 @@ Examples:
 			parserOpts := opts.Parser{}
 
 			ctx := cmd.Context()
-			c, err := compiler.NewCompiler(sql, combo, parserOpts, compiler.WithCoreAnalysis())
+			c, err := compiler.NewCompiler(sql, combo, parserOpts)
 			if err != nil {
 				return fmt.Errorf("error creating compiler: %w", err)
 			}

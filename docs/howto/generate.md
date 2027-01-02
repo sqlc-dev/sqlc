@@ -18,16 +18,18 @@ sql:
 We've written extensive docs on [retrieving](select.md), [inserting](insert.md),
 [updating](update.md), and [deleting](delete.md) rows. 
 
-By default, sqlc runs its analysis using a built-in query analysis engine. While fast, this engine can't handle some complex queries and type-inference.
+sqlc runs its analysis using a built-in query analysis engine, which needs no database.
 
-You can configure sqlc to use a database connection for enhanced analysis using metadata from that database.
+The legacy analyzer, which a package can opt in to with
+[`use_legacy_analyzer`](../reference/config.md#analyzer) until sqlc 1.34.0, can also use a database connection for
+enhanced analysis using metadata from that database. The rest of this page only applies to packages that use it.
 
 The database-backed analyzer currently supports PostgreSQL, with [MySQL](https://github.com/sqlc-dev/sqlc/issues/2902) and [SQLite](https://github.com/sqlc-dev/sqlc/issues/2903)
 support planned in the future.
 
 ## Enhanced analysis with managed databases
 
-With [managed databases](managed-databases.md) configured, `generate` will automatically create a hosted ephemeral database with your
+With `use_legacy_analyzer` set and [managed databases](managed-databases.md) configured, `generate` will automatically create a hosted ephemeral database with your
 schema and use that database to improve its query analysis. And sqlc will cache its analysis locally
 on a per-query basis to speed up future `generate` runs. This saves you the trouble of running and maintaining a database with
 an up-to-date schema. Here's a minimal working configuration:
@@ -41,6 +43,8 @@ sql:
   - engine: "postgresql"
     queries: "query.sql"
     schema: "schema.sql"
+    analyzer:
+      use_legacy_analyzer: true
     database:
       managed: true
     gen:
@@ -64,6 +68,8 @@ sql:
   - engine: "postgresql"
     queries: "query.sql"
     schema: "schema.sql"
+    analyzer:
+      use_legacy_analyzer: true
     database:
       uri: "postgres://postgres:${PG_PASSWORD}@localhost:5432/postgres"
     gen:
