@@ -15,7 +15,8 @@
         "uri": "${VET_TEST_EXAMPLES_POSTGRES_BOOKTEST}"
       },
       "analyzer": {
-        "database": false
+        "database": false,
+        "use_legacy_analyzer": true
       },
       "rules": [
         "sqlc/db-prepare"
@@ -30,6 +31,9 @@
       "database": {
         "uri": "${VET_TEST_EXAMPLES_MYSQL_BOOKTEST}"
       },
+      "analyzer": {
+        "use_legacy_analyzer": true
+      },
       "rules": [
         "sqlc/db-prepare"
       ]
@@ -42,6 +46,9 @@
       "engine": "sqlite",
       "database": {
         "uri": "file:booktest?mode=memory&cache=shared"
+      },
+      "analyzer": {
+        "use_legacy_analyzer": true
       },
       "rules": [
         "sqlc/db-prepare"

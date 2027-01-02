@@ -13,9 +13,6 @@
       "database": {
         "uri": "${VET_TEST_EXAMPLES_POSTGRES_BATCH}"
       },
-      "analyzer": {
-        "database": false
-      },
       "rules": [
         "sqlc/db-prepare"
       ],

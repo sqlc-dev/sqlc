@@ -128,7 +128,15 @@ type SQL struct {
 }
 
 type Analyzer struct {
+	// Database turns off the database-backed analyzer. It has no effect unless
+	// UseLegacyAnalyzer is set.
 	Database *bool `json:"database" yaml:"database"`
+
+	// UseLegacyAnalyzer analyzes the package's queries with the original
+	// analyzer, and the database-backed one if the package has a database,
+	// instead of the core analyzer. It exists for a single release; see
+	// https://github.com/sqlc-dev/sqlc/issues/4787.
+	UseLegacyAnalyzer bool `json:"use_legacy_analyzer" yaml:"use_legacy_analyzer"`
 }
 
 // TODO: Figure out a better name for this
