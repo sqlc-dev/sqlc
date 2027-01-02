@@ -1,0 +1,2 @@
+# package querytest
+error generating code: query GetID: parameter name "1st" does not begin with a letter, which database/sql requires

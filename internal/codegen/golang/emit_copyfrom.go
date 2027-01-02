@@ -126,8 +126,14 @@ func mysqlCopyFrom(q Query) []goast.Decl {
 		appends = append(appends, &goast.ExprStmt{X: goast.Call(method, value)})
 	}
 
-	load := "LOAD DATA LOCAL INFILE '%s' INTO TABLE " + q.TableIdentifierForMySQL() +
-		" %s (" + strings.Join(q.Arg.ColumnNames(), ", ") + ")"
+	var columns []string
+	for _, name := range q.Arg.ColumnNames() {
+		columns = append(columns, quoteMySQLIdent(name))
+	}
+	// The statement is a format string, so a % in a name has to be doubled.
+	literal := func(s string) string { return strings.ReplaceAll(s, "%", "%%") }
+	load := "LOAD DATA LOCAL INFILE '%s' INTO TABLE " + literal(q.TableIdentifierForMySQL()) +
+		" %s (" + literal(strings.Join(columns, ", ")) + ")"
 
 	return []goast.Decl{
 		goast.Var(sequence, goast.Name("uint32"), goast.Int(1)),
@@ -166,7 +172,7 @@ func mysqlCopyFrom(q Query) []goast.Decl {
 			goast.Define("result, err", goast.Call("q.db.ExecContext",
 				goast.Name("ctx"),
 				goast.Call("fmt.Sprintf",
-					verbatim(load),
+					goast.Str(load),
 					goast.Binary(goast.Str("Reader::"), token.ADD, goast.Name("rh")),
 					goast.Name("mysqltsv.Escaping"),
 				),

@@ -1,7 +1,6 @@
 package golang
 
 import (
-	"fmt"
 	"sort"
 	"strings"
 
@@ -647,19 +646,17 @@ func splitMapType(s string) (string, string, bool) {
 }
 
 func replaceConflictedArg(imports [][]ImportSpec, queries []Query) []Query {
-	m := make(map[string]struct{})
+	m := nameSet{}
 	for _, is := range imports {
 		for _, i := range is {
 			paths := strings.Split(i.Path, "/")
-			m[paths[len(paths)-1]] = struct{}{}
+			m.add(paths[len(paths)-1])
 		}
 	}
 
 	replacedQueries := make([]Query, 0, len(queries))
 	for _, query := range queries {
-		if _, exist := m[query.Arg.Name]; exist {
-			query.Arg.Name = toCamelCase(fmt.Sprintf("arg_%s", query.Arg.Name))
-		}
+		query.Arg.Name = freeArgName(query.Arg.Name, m, query.argScope)
 		replacedQueries = append(replacedQueries, query)
 	}
 	return replacedQueries

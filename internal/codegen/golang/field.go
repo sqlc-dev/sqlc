@@ -19,10 +19,13 @@ type Field struct {
 	// ParamName is the name of the placeholder a parameter is bound by,
 	// when the query names it; empty otherwise and for row fields.
 	ParamName string
-	Type      goast.Expr
-	Tags      map[string]string
-	Comment   string
-	Column    *plugin.Column
+	// ArgName is the Go argument a parameter is passed as when the query's
+	// method takes each of them on its own; empty otherwise.
+	ArgName string
+	Type    goast.Expr
+	Tags    map[string]string
+	Comment string
+	Column  *plugin.Column
 	// EmbedFields contains the embedded fields that require scanning.
 	EmbedFields []Field
 }

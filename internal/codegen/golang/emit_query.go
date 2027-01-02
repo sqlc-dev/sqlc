@@ -89,11 +89,11 @@ func (g *generator) queryBody(q Query) []goast.Stmt {
 }
 
 func (g *generator) oneBody(q Query, call goast.Expr) []goast.Stmt {
-	body := []goast.Stmt{goast.Define("row", call)}
-	if q.Arg.isEmpty() || q.Arg.Pair() != q.Ret.Pair() || !goast.Equal(q.Arg.DefineType(), q.Ret.DefineType()) {
-		body = append(body, goast.Var(q.Ret.Name, q.Ret.Type(), nil))
+	body := []goast.Stmt{
+		goast.Define("row", call),
+		goast.Var(q.Ret.Name, q.Ret.Type(), nil),
+		goast.Define("err", scan("row", q)),
 	}
-	body = append(body, goast.Define("err", scan("row", q)))
 	if g.Options.WrapErrors {
 		body = append(body, g.rewrapErr(q))
 	}
