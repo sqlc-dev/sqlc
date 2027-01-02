@@ -1,0 +1,4 @@
+{
+  "command": "generate",
+  "contexts": ["base"]
+}

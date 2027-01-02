@@ -1,0 +1,1 @@
+error validating sqlc.yaml: analyzer.use_legacy_analyzer: the duckdb engine has no legacy analyzer

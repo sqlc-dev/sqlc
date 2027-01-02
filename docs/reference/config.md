@@ -120,9 +120,28 @@ sql:
 
 The `analyzer` mapping supports the following keys:
 
+- `use_legacy_analyzer`:
+  - If true, analyze this package's queries with the analyzer that sqlc 1.32.0 and earlier used by default.
+    Only available for the `postgresql`, `mysql` and `sqlite` engines. Defaults to `false`. This setting will be
+    removed in sqlc 1.34.0, along with the legacy analyzer. If you need it, please report what the new analyzer gets
+    wrong in [an issue](https://github.com/sqlc-dev/sqlc/issues/new/choose).
 - `database`:
-  -  If false, do not use the configured database for query analysis. Defaults to `true`.
-  
+  - If false, do not use the configured database for query analysis. Defaults to `true`. Has no effect unless
+    `use_legacy_analyzer` is true.
+
+```yaml
+version: "2"
+sql:
+- engine: postgresql
+  schema: schema.sql
+  queries: query.sql
+  analyzer:
+    use_legacy_analyzer: true
+  gen:
+    go:
+      out: db
+```
+
 ### gen
 
 The `gen` mapping supports the following keys:
