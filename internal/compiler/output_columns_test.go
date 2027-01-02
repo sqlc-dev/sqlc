@@ -10,7 +10,7 @@ import (
 	"github.com/sqlc-dev/sqlc/internal/opts"
 )
 
-func compilePostgres(t *testing.T, schema, query string, analyzer config.Analyzer) *compiler.Result {
+func compilePostgres(t *testing.T, schema, query string, options ...compiler.Option) *compiler.Result {
 	t.Helper()
 	dir := t.TempDir()
 	schemaPath := filepath.Join(dir, "schema.sql")
@@ -23,12 +23,11 @@ func compilePostgres(t *testing.T, schema, query string, analyzer config.Analyze
 	}
 
 	conf := config.SQL{
-		Engine:   config.EnginePostgreSQL,
-		Schema:   config.Paths{schemaPath},
-		Queries:  config.Paths{queryPath},
-		Analyzer: analyzer,
+		Engine:  config.EnginePostgreSQL,
+		Schema:  config.Paths{schemaPath},
+		Queries: config.Paths{queryPath},
 	}
-	c, err := compiler.NewCompiler(conf, config.CombinedSettings{}, opts.Parser{})
+	c, err := compiler.NewCompiler(conf, config.CombinedSettings{}, opts.Parser{}, options...)
 	if err != nil {
 		t.Fatalf("NewCompiler failed: %v", err)
 	}
@@ -45,11 +44,11 @@ func TestFromColumnAliases(t *testing.T) {
 	t.Parallel()
 
 	modes := []struct {
-		name     string
-		analyzer config.Analyzer
+		name string
+		opts []compiler.Option
 	}{
-		{name: "legacy", analyzer: config.Analyzer{UseLegacyAnalyzer: true}},
-		{name: "core"},
+		{name: "legacy"},
+		{name: "core", opts: []compiler.Option{compiler.WithCoreAnalysis()}},
 	}
 
 	for _, mode := range modes {
@@ -77,7 +76,7 @@ FROM
     authors AS a
     LEFT JOIN mp ON mp.id = a.id;
 `
-				res := compilePostgres(t, schema, query, mode.analyzer)
+				res := compilePostgres(t, schema, query, mode.opts...)
 				if len(res.Queries) != 1 {
 					t.Fatalf("expected 1 query, got %d", len(res.Queries))
 				}
@@ -107,7 +106,7 @@ FROM orders o
 CROSS JOIN (VALUES (1, 'one'), (2, 'two')) e (n, label)
 WHERE e.n = o.id;
 `
-				res := compilePostgres(t, schema, query, mode.analyzer)
+				res := compilePostgres(t, schema, query, mode.opts...)
 				if len(res.Queries) != 1 {
 					t.Fatalf("expected 1 query, got %d", len(res.Queries))
 				}
@@ -135,7 +134,7 @@ CREATE TABLE orders (id int PRIMARY KEY);
 SELECT e.n, e.label
 FROM (VALUES (1, 'one'), (2, NULL)) e (n, label);
 `
-				res := compilePostgres(t, schema, query, mode.analyzer)
+				res := compilePostgres(t, schema, query, mode.opts...)
 				cols := res.Queries[0].Columns
 				if len(cols) != 2 {
 					t.Fatalf("expected 2 columns, got %d", len(cols))
@@ -167,7 +166,7 @@ CROSS JOIN LATERAL (
 -- name: ListOrderEvents :many
 SELECT id, happened_on, event, sign FROM order_events;
 `
-				res := compilePostgres(t, schema, query, mode.analyzer)
+				res := compilePostgres(t, schema, query, mode.opts...)
 				if len(res.Queries) != 1 {
 					t.Fatalf("expected 1 query, got %d", len(res.Queries))
 				}
@@ -196,7 +195,7 @@ CREATE TABLE authors (
 SELECT a.author_id, a.author_name
 FROM authors AS a(author_id, author_name, author_bio);
 `
-				res := compilePostgres(t, schema, query, mode.analyzer)
+				res := compilePostgres(t, schema, query, mode.opts...)
 				cols := res.Queries[0].Columns
 				if len(cols) != 2 {
 					t.Fatalf("expected 2 columns, got %d", len(cols))

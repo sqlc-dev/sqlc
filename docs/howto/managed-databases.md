@@ -4,8 +4,8 @@
 
 `sqlc` can automatically create read-only databases to power query analysis,
 linting and verification. These databases are immediately useful for powering
-sqlc's database-connected query analyzer, which is part of the
-[legacy analyzer](../reference/config.md#analyzer) and will be removed in sqlc 1.34.0. PostgreSQL support is available today,
+sqlc's database-connected query analyzer, an opt-in feature that improves upon
+sqlc's built-in query analysis engine. PostgreSQL support is available today,
 with MySQL on the way.
 
 Once configured, `sqlc` will also use managed databases when linting queries

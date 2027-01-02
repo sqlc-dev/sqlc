@@ -13,9 +13,9 @@ This document provides essential information for working with the sqlc codebase,
 ## Ship the Core Analyzer
 
 The core analyzer (`/internal/core/analyzer/`) replaces the original analyzer
-and the database-backed analyzer. It is the default since 1.33.0, and will be
-the only analyzer in 1.34.0. Until then, a package can go back to the old ones
-with `use_legacy_analyzer: true` in its `analyzer` config. See [#4787](https://github.com/sqlc-dev/sqlc/issues/4787).
+and the database-backed analyzer. It will become the default in the next
+version (the one after 1.32.0), and the only analyzer in the version after
+that. See [#4787](https://github.com/sqlc-dev/sqlc/issues/4787).
 
 - **The existing analyzers are frozen, bugs and all.** Don't fix or extend
   them: the original one in `/internal/compiler/` (`analyze.go`,
@@ -23,7 +23,7 @@ with `use_legacy_analyzer: true` in its `analyzer` config. See [#4787](https://g
   `/internal/engine/postgresql/analyzer/` and
   `/internal/engine/sqlite/analyzer/`.
 - **Issues:** open issues that are fixed with the core analyzer are marked as
-  completed. To check one, reproduce it without `use_legacy_analyzer`.
+  completed. To check one, reproduce it with `SQLCEXPERIMENT=coreanalyzer`.
 - **Pull requests:** any that change the old analyzers are closed.
 
 ## Database Setup with sqlc-test-setup
@@ -153,13 +153,22 @@ writing the output back over the committed file.
 
 `TestReplay` runs the whole corpus once per *context*. `base` runs each case as
 committed and `managed-db` reruns it against a live database, so a context can
-change the config a case is generated with. A case restricts itself to some of them with `"contexts": [...]` in its
+change the config a case is generated with and the experiments it is generated
+under. A case restricts itself to some of them with `"contexts": [...]` in its
 `exec.json`, and commits per-context expected errors as `stderr/<context>.txt`.
 There is only one set of committed golden files, so every context is expected
 to generate identical code.
 
+The `core` context generates every case through the analysis core
+(`SQLCEXPERIMENT=coreanalyzer`). The two paths still disagree, so it is opt-in
+and needs no database:
+
+```bash
+SQLC_TEST_CORE=1 go test ./internal/endtoend -run 'TestReplay/core'
+```
+
 Go aborts a test binary on panic, so a case that panics the core analyzer ends
-the run early. Run a subset to get past one (`-run 'TestReplay/base/^select'`).
+the run early. Run a subset to get past one (`-run 'TestReplay/core/^select'`).
 
 ### Dialect Checks
 

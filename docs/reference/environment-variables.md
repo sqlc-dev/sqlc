@@ -14,9 +14,17 @@ SQLCEXPERIMENT=nofoo        # explicitly disable foo experiment
 SQLCEXPERIMENT=foo,nobar    # enable foo, disable bar
 ```
 
-No experiments are defined at the moment. The `coreanalyzer` experiment is now
-the default; to go back to the previous analyzer for a package, see
-[`use_legacy_analyzer`](config.md#analyzer).
+The following experiments are defined:
+
+### coreanalyzer
+
+Routes `sqlc generate` through the core catalog and analyzer instead of each
+engine's own analysis path. This is the same analysis used by `sqlc analyze`,
+and the only analysis path for the ClickHouse and GoogleSQL engines.
+
+```
+SQLCEXPERIMENT=coreanalyzer
+```
 
 ## SQLCCACHE
 

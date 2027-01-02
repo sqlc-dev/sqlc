@@ -34,7 +34,7 @@ type Compiler struct {
 	coreCatalog *core.Catalog
 	columnEnums columnEnums
 
-	// coreAnalysis routes the package through the core catalog and analyzer,
+	// coreAnalysis routes every engine through the core catalog and analyzer,
 	// and coreDialect seeds the catalog it does so with. The catalog itself is
 	// not built until the schema is loaded, because the two are cached
 	// together.
@@ -51,13 +51,27 @@ type Compiler struct {
 	schema []string
 }
 
-func NewCompiler(conf config.SQL, combo config.CombinedSettings, parserOpts opts.Parser) (*Compiler, error) {
-	// Config validation rejects UseLegacyAnalyzer for an engine that has no
-	// legacy analysis path.
-	c := &Compiler{
-		conf:         conf,
-		combo:        combo,
-		coreAnalysis: !conf.Analyzer.UseLegacyAnalyzer,
+// Option configures a Compiler.
+type Option func(*Compiler)
+
+// WithCoreAnalysis analyzes queries with the core catalog and analyzer rather
+// than each engine's own analysis path. ClickHouse and GoogleSQL always do;
+// this opts the remaining engines in.
+func WithCoreAnalysis() Option {
+	return func(c *Compiler) { c.coreAnalysis = true }
+}
+
+func NewCompiler(conf config.SQL, combo config.CombinedSettings, parserOpts opts.Parser, options ...Option) (*Compiler, error) {
+	c := &Compiler{conf: conf, combo: combo}
+	for _, o := range options {
+		o(c)
+	}
+
+	// ClickHouse, GoogleSQL, SQL Server and DuckDB have no legacy analysis
+	// path to fall back to.
+	switch conf.Engine {
+	case config.EngineClickHouse, config.EngineGoogleSQL, config.EngineMSSQL, config.EngineDuckDB:
+		c.coreAnalysis = true
 	}
 	if c.coreAnalysis {
 		if err := c.initCore(); err != nil {

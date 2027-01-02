@@ -150,8 +150,6 @@ func Generate(ctx context.Context, dir, filename string, o *Options) (map[string
 		return nil, err
 	}
 
-	warnAnalyzer(stderr, conf)
-
 	g := &generator{
 		dir:    dir,
 		output: map[string]string{},
@@ -162,43 +160,6 @@ func Generate(ctx context.Context, dir, filename string, o *Options) (map[string
 	}
 
 	return g.output, nil
-}
-
-// warnAnalyzer reports the analyzer settings that are going away: the legacy
-// analyzer, which is only available for one release, and analyzer.database,
-// which only the legacy analyzer reads.
-func warnAnalyzer(stderr io.Writer, conf *config.Config) {
-	var legacy, database []string
-	for i, sql := range conf.SQL {
-		switch {
-		case sql.Analyzer.UseLegacyAnalyzer:
-			legacy = append(legacy, packageName(sql, i))
-		case sql.Analyzer.Database != nil:
-			database = append(database, packageName(sql, i))
-		}
-	}
-	if len(legacy) > 0 {
-		fmt.Fprintf(stderr, "warning: analyzer.use_legacy_analyzer will be removed in sqlc 1.34.0 (used by %s); see https://github.com/sqlc-dev/sqlc/issues/4787\n", strings.Join(legacy, ", "))
-	}
-	if len(database) > 0 {
-		fmt.Fprintf(stderr, "warning: analyzer.database has no effect without analyzer.use_legacy_analyzer (set by %s)\n", strings.Join(database, ", "))
-	}
-}
-
-// packageName names an entry of the configuration's sql list in a message:
-// its name if it has one, or else where its first output goes.
-func packageName(sql config.SQL, index int) string {
-	switch {
-	case sql.Name != "":
-		return sql.Name
-	case sql.Gen.Go != nil:
-		return sql.Gen.Go.Out
-	case sql.Gen.JSON != nil:
-		return sql.Gen.JSON.Out
-	case len(sql.Codegen) > 0:
-		return sql.Codegen[0].Out
-	}
-	return fmt.Sprintf("sql[%d]", index)
 }
 
 type generator struct {
@@ -293,7 +254,11 @@ func (g *generator) ProcessResult(ctx context.Context, combo config.CombinedSett
 
 func parse(ctx context.Context, name, dir string, sql config.SQL, combo config.CombinedSettings, parserOpts opts.Parser, stderr io.Writer) (*compiler.Result, bool) {
 	defer trace.StartRegion(ctx, "parse").End()
-	c, err := compiler.NewCompiler(sql, combo, parserOpts)
+	var copts []compiler.Option
+	if parserOpts.Experiment.CoreAnalyzer {
+		copts = append(copts, compiler.WithCoreAnalysis())
+	}
+	c, err := compiler.NewCompiler(sql, combo, parserOpts, copts...)
 	defer func() {
 		if c != nil {
 			c.Close(ctx)
