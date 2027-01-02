@@ -9,6 +9,7 @@
     "bool": "boolean"
   },
   "bool": "boolean",
+  "expand_unnest": true,
   "comparison": ["=", "==", "<>", "!=", "<", "<=", ">", ">=", "IS DISTINCT FROM", "IS NOT DISTINCT FROM"],
   "comparison_categories": "BNSDU",
   "arithmetic": ["+", "-", "*", "/", "//", "%", "**", "^"],

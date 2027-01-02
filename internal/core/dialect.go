@@ -89,6 +89,8 @@ const FlagIdentifierQuote = "identifiers.quote"
 // identifier to, when it folds it at all. The only one there is is "lower".
 const FlagUnquotedIdentifierCase = "identifiers.unquoted_case"
 
+const FlagExpandUnnest = "functions.expand_unnest"
+
 // FlagDefaultSchema holds the schema the dialect puts an unqualified object
 // in, when that is not the catalog's own default: a type in it is reported
 // without its schema.
@@ -227,6 +229,14 @@ func (c *Catalog) UnquotedIdentifierCase() string {
 	}
 	v, _ := c.DialectFlag(c.dialectOID, FlagUnquotedIdentifierCase)
 	return v
+}
+
+func (c *Catalog) ExpandsUnnest() bool {
+	if c.dialectOID == 0 {
+		return false
+	}
+	v, _ := c.DialectFlag(c.dialectOID, FlagExpandUnnest)
+	return v == "true"
 }
 
 // DefaultNamespaces lists the namespaces a type is reported from without
