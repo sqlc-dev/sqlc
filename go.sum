@@ -66,8 +66,8 @@ github.com/sqlc-dev/marino v0.4.0 h1:KNV8jnUsjK1VG09P+Yli2FXiTXt+AjB2qgll5hxt4vE
 github.com/sqlc-dev/marino v0.4.0/go.mod h1:mQxC2dgDE0DWHMb2B5jZNk7KToJuS6wnxnffBfYnq08=
 github.com/sqlc-dev/meyer v0.1.3 h1:BYdkX2mxT7eET4Q2YtNo4z8ksNAKCumG74lPMJ5CW6c=
 github.com/sqlc-dev/meyer v0.1.3/go.mod h1:pS4USCRf/SLjWtaMcnTo4YrEEFKBj8CyyqlxcVUJQH8=
-github.com/sqlc-dev/oliphant v0.2.1 h1:uKmCjzyVKeC6garDoTlFlhS5CKwZ7T4eIKa984HG0Cw=
-github.com/sqlc-dev/oliphant v0.2.1/go.mod h1:fRM/t4FutRddTIq2YCuS4O9o+2rRwSwELRvLMqtPloo=
+github.com/sqlc-dev/oliphant v0.2.2 h1:QExdkANQOX0LlU2lUEY5n62X5UOpaGqH8ibpaSJeCHA=
+github.com/sqlc-dev/oliphant v0.2.2/go.mod h1:fRM/t4FutRddTIq2YCuS4O9o+2rRwSwELRvLMqtPloo=
 github.com/sqlc-dev/teesql v1.2.0 h1:2m4PyIbGlrClvcHA/UU5FSmwJbF77HbgkV6gXj9FwiI=
 github.com/sqlc-dev/teesql v1.2.0/go.mod h1:WwOp9UtnxG17+eNFT5KXu/AGBQ8ucdGc8wIOpnj4XCI=
 github.com/sqlc-dev/zetajones v0.3.0 h1:gqrbXy4SRnOHoAIXVWGJpVSz+TNEEKebtQSng6l8EoI=
