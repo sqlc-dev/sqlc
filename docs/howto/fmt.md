@@ -24,6 +24,9 @@ a clause stays above its keyword — and a comment that runs to the end of its
 line breaks the statement open around it. Any statement that cannot be
 proven to survive formatting unchanged is left exactly as written.
 
+Calls to sqlc's own functions, such as `sqlc.arg()` and `sqlc.slice()`, keep
+their argument exactly as written.
+
 ## Usage
 
 ```sh

@@ -18,7 +18,9 @@ import (
 	"github.com/sqlc-dev/sqlc/internal/engine/postgresql"
 	"github.com/sqlc-dev/sqlc/internal/engine/sqlite"
 	"github.com/sqlc-dev/sqlc/internal/sql/ast"
+	"github.com/sqlc-dev/sqlc/internal/sql/astutils"
 	"github.com/sqlc-dev/sqlc/internal/sql/format"
+	"github.com/sqlc-dev/sqlc/internal/sql/preprocess"
 	"github.com/sqlc-dev/sqlc/internal/sql/sqlpath"
 )
 
@@ -55,6 +57,69 @@ func newQueryFormatter(engine config.Engine) queryFormatter {
 	default:
 		return nil
 	}
+}
+
+// callParser wraps an engine's parser so that sqlc.* calls, which are not SQL,
+// survive formatting as written. The engine parses a placeholder in place of
+// each call, and the call goes back into the tree where the placeholder was.
+type callParser struct {
+	queryFormatter
+	engine config.Engine
+}
+
+func (p *callParser) ParseFile(r io.Reader) (*ast.File, error) {
+	src, err := io.ReadAll(r)
+	if err != nil {
+		return nil, err
+	}
+	masked, calls := preprocess.Mask(p.engine, string(src))
+	file, err := p.queryFormatter.ParseFile(strings.NewReader(masked))
+	if err != nil {
+		return nil, err
+	}
+	for _, stmt := range file.Stmts {
+		if stmt.Raw != nil {
+			restoreCalls(stmt.Raw, calls, len(src))
+		}
+	}
+	return file, nil
+}
+
+// restoreCalls puts a statement's sqlc.* calls back in place of their
+// placeholders. A statement where one can't be found becomes a TODO, which
+// the formatter leaves as written.
+func restoreCalls(raw *ast.RawStmt, calls map[int]string, srcLen int) {
+	start, end := raw.StmtLocation, raw.StmtLocation+raw.StmtLen
+	if raw.StmtLen == 0 {
+		end = srcLen
+	}
+	want := 0
+	for loc := range calls {
+		if loc >= start && loc < end {
+			want++
+		}
+	}
+	if want == 0 {
+		return
+	}
+	found := map[int]bool{}
+	defer func() {
+		// Apply panics on a node it doesn't know.
+		if r := recover(); r != nil || len(found) != want {
+			raw.Stmt = &ast.TODO{}
+		}
+	}()
+	raw.Stmt = astutils.Apply(raw.Stmt, func(cr *astutils.Cursor) bool {
+		ref, ok := cr.Node().(*ast.ParamRef)
+		if !ok {
+			return true
+		}
+		if text, ok := calls[ref.Location]; ok {
+			cr.Replace(&ast.SqlcCall{Text: text, Location: ref.Location})
+			found[ref.Location] = true
+		}
+		return false
+	}, nil)
 }
 
 func newFmtCmd() *cobra.Command {
@@ -167,8 +232,8 @@ func Format(ctx context.Context, dir, filename string, o *Options) (map[string]s
 	output := map[string]string{}
 	unsupported := map[config.Engine]bool{}
 	for _, file := range files {
-		f := newQueryFormatter(engines[file])
-		if f == nil {
+		engine := newQueryFormatter(engines[file])
+		if engine == nil {
 			if !unsupported[engines[file]] {
 				unsupported[engines[file]] = true
 				fmt.Fprintf(stderr, "sqlc fmt does not yet support the %s engine; query files left unchanged\n", engines[file])
@@ -184,11 +249,10 @@ func Format(ctx context.Context, dir, filename string, o *Options) (map[string]s
 			fmt.Fprintf(stderr, "%s: skipped: %s\n", rel, err)
 			continue
 		}
+		f := &callParser{queryFormatter: engine, engine: engines[file]}
 		formatted, err := formatQueries(f, string(contents))
 		if err != nil {
-			// Not every query file parses without the compiler's help — for
-			// example, some engines only accept sqlc.slice() after
-			// preprocessing. Leave those files as they are.
+			// Leave a file that doesn't parse as it is.
 			fmt.Fprintf(stderr, "%s: skipped: %s\n", rel, err)
 			continue
 		}
@@ -210,7 +274,7 @@ func Format(ctx context.Context, dir, filename string, o *Options) (map[string]s
 // every statement (that's where the "-- name:" annotation lives) are kept
 // as written; comments inside a statement are threaded through the printer
 // by position.
-func formatQueries(f queryFormatter, src string) (string, error) {
+func formatQueries(f *callParser, src string) (string, error) {
 	// The parser hands over statements and comments from one lexer pass;
 	// statement bodies slice the comment list by span.
 	file, err := f.ParseFile(strings.NewReader(src))
@@ -396,10 +460,11 @@ type fingerprinter interface {
 
 // formatStmt returns the canonical form of a single statement, or the
 // original text when formatting cannot be proven to preserve the query.
-func formatStmt(f queryFormatter, raw *ast.RawStmt, orig string, interior []ast.Comment, src string) string {
+func formatStmt(f *callParser, raw *ast.RawStmt, orig string, interior []ast.Comment, src string) string {
 	fallback := strings.TrimSuffix(strings.TrimSpace(orig), ";") + ";"
 	if out, ok := formatWithComments(f, raw, interior, src); ok {
-		if fp, ok := f.(fingerprinter); ok && !sameFingerprint(fp, orig, out) {
+		// The engines with fingerprints parse sqlc.* calls as they are.
+		if fp, ok := f.queryFormatter.(fingerprinter); ok && !sameFingerprint(fp, orig, out) {
 			return fallback
 		}
 		return out

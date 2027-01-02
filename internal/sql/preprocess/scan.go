@@ -151,6 +151,10 @@ func (l *lexer) sqlcCall(start, afterSqlc int) (occurrence, int, bool) {
 	}
 	occ.name = name
 	occ.ident = ident
+	head := strings.Join(strings.Fields(l.src[start:open+1]), "")
+	if strings.EqualFold(head, "sqlc."+fn+"(") {
+		occ.call = head + strings.TrimSpace(args[0]) + ")"
+	}
 	return occ, occ.end, true
 }
 

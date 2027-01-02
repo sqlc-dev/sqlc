@@ -1938,6 +1938,9 @@ func Walk(f Visitor, node ast.Node) {
 	case *ast.SortGroupClause:
 		// pass
 
+	case *ast.SqlcCall:
+		// pass
+
 	case *ast.String:
 		// pass
 

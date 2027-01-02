@@ -1,0 +1,50 @@
+--- a/query.sql
++++ b/query.sql
+@@ -1,30 +1,34 @@
+ -- name: Arg :many
++SELECT id FROM users WHERE name = sqlc.arg(name);
+-select id from users where name = sqlc.arg(name);
+ 
+ -- name: Narg :many
++SELECT id FROM users WHERE name = coalesce(sqlc.narg('name'), name);
+-select id from users where name = coalesce(sqlc.narg('name'), name);
+ 
+ -- name: Slice :many
++SELECT id FROM users WHERE id IN (sqlc.slice(ids));
+-select id from users where id in (sqlc.slice(ids));
+ 
+ -- name: Embed :many
++SELECT sqlc.embed(users) FROM users;
+-select sqlc.embed(users) from users;
+ 
+ -- name: KeepSpelling :many
++SELECT id FROM users WHERE name = sqlc.arg(userName) OR name = sqlc.arg("otherName");
+-select id from users where name = sqlc.arg(userName) or name = sqlc.arg("otherName");
+ 
+ -- name: KeepComment :many
++SELECT id, sqlc.embed(users)
++FROM users
++WHERE sqlc.arg(first) = name -- sqlc.arg(comment)
++  AND name != 'sqlc.arg(string)'
++  AND id > sqlc.arg(min_id)
++  AND id < 10;
+-select id, sqlc.embed(users) from users
+-where sqlc.arg(first) = name -- sqlc.arg(comment)
+-and name <> 'sqlc.arg(string)'and id > sqlc.arg(min_id)and id < 10;
+ 
+ -- name: SplitCall :many
++SELECT id
++FROM users
++WHERE name = sqlc.narg('name')
++  AND id > 1;
+-select id from users where name = sqlc . narg (
+-  'name'
+-) and id > 1;
+ 
+ -- name: Plain :many
++SELECT id FROM users;
+-select id from users;
+ 
+ -- name: Unterminated :many
++SELECT id FROM users WHERE id > sqlc.arg(min_id);
+-select id from users where id > sqlc.arg(min_id)

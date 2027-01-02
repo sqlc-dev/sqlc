@@ -156,6 +156,9 @@ type occurrence struct {
 	// ident is the argument exactly as written, used to rebuild "table.*" for
 	// embeds so quoting is preserved.
 	ident string
+	// call is a sqlc.* call with the spacing around its parts removed. It is
+	// empty for other syntax, and for a call with a comment inside it.
+	call string
 	// number is the placeholder number assigned to this occurrence.
 	number int
 	// explicit reports whether a native placeholder carried its own number.
