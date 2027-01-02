@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/sqlc-dev/sqlc/internal/config"
 	"github.com/sqlc-dev/sqlc/internal/sql/ast"
 	"github.com/sqlc-dev/sqlc/internal/sql/astutils"
 	"github.com/sqlc-dev/sqlc/internal/sql/catalog"
@@ -99,6 +100,11 @@ func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, 
 
 	var a []Parameter
 
+	limitType := "integer"
+	if comp.conf.Engine == config.EnginePostgreSQL {
+		limitType = "bigint"
+	}
+
 	addUnknownParam := func(ref paramRef) {
 		defaultP := named.NewInferredParam(ref.name, false)
 		p, isNamed := params.FetchMerge(ref.ref.Number, defaultP)
@@ -178,7 +184,7 @@ func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, 
 				Number: ref.ref.Number,
 				Column: &Column{
 					Name:         p.Name(),
-					DataType:     "integer",
+					DataType:     limitType,
 					NotNull:      p.NotNull(),
 					IsNamedParam: isNamed,
 				},
@@ -191,7 +197,7 @@ func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, 
 				Number: ref.ref.Number,
 				Column: &Column{
 					Name:         p.Name(),
-					DataType:     "integer",
+					DataType:     limitType,
 					NotNull:      p.NotNull(),
 					IsNamedParam: isNamed,
 				},
