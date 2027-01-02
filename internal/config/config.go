@@ -69,9 +69,7 @@ type Config struct {
 	Plugins   []Plugin             `json:"plugins" yaml:"plugins"`
 	Rules     []Rule               `json:"rules" yaml:"rules"`
 	Options   map[string]yaml.Node `json:"options" yaml:"options"`
-
-	// Accept the "$schema" key that editors use in sqlc.json. The value is unused.
-	Schema string `json:"-" yaml:"$schema,omitempty"`
+	Schema    string               `json:"$schema,omitempty" yaml:"$schema,omitempty"`
 }
 
 type Server struct {
