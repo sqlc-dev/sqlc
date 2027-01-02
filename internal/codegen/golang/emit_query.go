@@ -134,12 +134,12 @@ func (g *generator) execBody(q Query, call goast.Expr) []goast.Stmt {
 }
 
 func (g *generator) execRowsBody(q Query, call goast.Expr) []goast.Stmt {
-	results := []goast.Expr{goast.Call("result.RowsAffected")}
+	results := []goast.Expr{goast.Call(q.ExecResultName + ".RowsAffected")}
 	if g.SQLDriver.IsPGX() {
 		results = append(results, goast.Name("nil"))
 	}
 	return []goast.Stmt{
-		goast.Define("result, err", call),
+		goast.Define(q.ExecResultName+", err", call),
 		ifErr(goast.Int(0), g.wrapErr(q)),
 		goast.Return(results...),
 	}
