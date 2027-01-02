@@ -245,12 +245,9 @@ func TestReplay(t *testing.T) {
 		"core": {
 			Mutate:      func(t *testing.T, path string) func(*config.Config) { return func(c *config.Config) {} },
 			Experiments: func() []string { return []string{"coreanalyzer"} },
-			Enabled: func() bool {
-				// Running the whole corpus through the analysis core is opt-in
-				// while the two paths still disagree. The core needs no
-				// database, so nothing else gates this.
-				return os.Getenv("SQLC_TEST_CORE") != ""
-			},
+			// The core needs no database, so nothing gates this. A case the two
+			// paths still disagree on leaves "core" out of its contexts.
+			Enabled: func() bool { return true },
 		},
 	}
 

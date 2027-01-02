@@ -1,3 +1,4 @@
 {
-  "command": "diff"
+  "command": "diff",
+  "contexts": ["base", "managed-db"]
 }

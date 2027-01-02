@@ -1,6 +1,6 @@
 {
     "meta": {
         "invalid_schema": true
-    }
+    },
+    "contexts": ["base", "managed-db"]
 }
-
