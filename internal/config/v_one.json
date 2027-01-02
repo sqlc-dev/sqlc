@@ -92,6 +92,9 @@
                     "strict_order_by": {
                         "type": "boolean"
                     },
+                    "legacy_parameter_order": {
+                        "type": "boolean"
+                    },
                     "emit_interface": {
                         "type": "boolean"
                     },

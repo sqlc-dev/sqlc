@@ -1,0 +1,11 @@
+version: "2"
+sql:
+  - engine: "sqlite"
+    schema: "schema.sql"
+    queries: "query.sql"
+    legacy_parameter_order: true
+    gen:
+      go:
+        package: "querytest"
+        out: "go"
+        query_parameter_limit: 3

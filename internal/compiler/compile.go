@@ -19,6 +19,7 @@ import (
 	"github.com/sqlc-dev/sqlc/internal/rpc"
 	"github.com/sqlc-dev/sqlc/internal/source"
 	"github.com/sqlc-dev/sqlc/internal/sql/ast"
+	"github.com/sqlc-dev/sqlc/internal/sql/astutils"
 	"github.com/sqlc-dev/sqlc/internal/sql/preprocess"
 	"github.com/sqlc-dev/sqlc/internal/sql/sqlerr"
 	"github.com/sqlc-dev/sqlc/internal/sql/sqlpath"
@@ -192,6 +193,15 @@ func (c *Compiler) parseQueries(o opts.Parser) (*Result, error) {
 			}
 			continue
 		}
+		if c.conf.LegacyParameterOrder {
+			// The order comes from the parsed query, so number the parameters
+			// again and parse the result.
+			pp = preprocess.FileOrdered(c.conf.Engine, src, legacyParamOrder(pp, parsed))
+			if parsed, err = c.parser.Parse(strings.NewReader(pp.Text)); err != nil {
+				merr.Add(filename, src, 0, err)
+				continue
+			}
+		}
 		for _, stmt := range parsed {
 			stmts = append(stmts, statement{filename: filename, src: src, pp: pp, raw: stmt.Raw})
 		}
@@ -301,4 +311,23 @@ func addSyntaxErrors(merr *multierr.Error, filename, src string, pp *preprocess.
 		merr.Add(filename, src, loc, stmt.Err)
 	}
 	return found
+}
+
+// legacyParamOrder returns the position of each parameter, by its offset in the
+// original source, in the order astutils.Apply visits them. That is how sqlc
+// numbered named parameters before 1.32.0, and legacy_parameter_order keeps it.
+func legacyParamOrder(pp *preprocess.Result, stmts []ast.Statement) map[int]int {
+	rank := map[int]int{}
+	for _, stmt := range stmts {
+		astutils.Apply(stmt.Raw, func(cr *astutils.Cursor) bool {
+			if ref, ok := cr.Node().(*ast.ParamRef); ok {
+				at := pp.Origin(ref.Location)
+				if _, seen := rank[at]; !seen {
+					rank[at] = len(rank)
+				}
+			}
+			return true
+		}, nil)
+	}
+	return rank
 }
