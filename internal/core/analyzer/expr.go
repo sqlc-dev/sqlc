@@ -3,6 +3,7 @@ package analyzer
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/sqlc-dev/sqlc/internal/core"
@@ -163,29 +164,38 @@ func (a *analyzer) typeColumnRef(c *ast.ColumnRef) (exprType, error) {
 		relation = parts[0]
 		column = parts[1]
 	}
+	// Three parts name a schema, a table and a column. Failing that, the name is
+	// read as a field of a composite column, which has the column's type.
+	schema := ""
+	if len(parts) == 3 && len(a.relationsNamed(parts[0], parts[1])) > 0 {
+		schema, relation, column = parts[0], parts[1], parts[2]
+	}
 	// A star inside an expression, as in count(t.*), is the whole row of a
 	// relation, which has no type the catalog holds.
-	if len(parts) == 2 && column == "*" {
-		if len(a.relationsNamed(relation)) == 0 {
-			return exprType{}, fmt.Errorf("unknown relation %q", relation)
+	if column == "*" && relation != "" {
+		if len(a.relationsNamed(schema, relation)) == 0 {
+			return exprType{}, fmt.Errorf("unknown relation %s", quoteName(parts[:len(parts)-1]))
 		}
 		return exprType{}, nil
 	}
-	rel, col, ok, err := a.resolveColumn(relation, column)
+	rel, col, ok, err := a.resolveColumn(schema, relation, column)
 	if err != nil {
 		return exprType{}, err
 	}
 	// A dotted name may be a column's own, as ClickHouse names the columns
 	// a Nested column stores as n.a.
-	if !ok && relation != "" {
-		rel, col, ok, err = a.resolveColumn("", relation+"."+column)
+	if !ok && schema == "" && relation != "" {
+		rel, col, ok, err = a.resolveColumn("", "", relation+"."+column)
 		if err != nil {
 			return exprType{}, err
 		}
 	}
 	if !ok {
 		if relation != "" {
-			return exprType{}, fmt.Errorf("unknown column %q.%q", relation, column)
+			if isStar(parts) {
+				return exprType{}, fmt.Errorf("unknown relation %s", quoteName(parts[:len(parts)-1]))
+			}
+			return exprType{}, fmt.Errorf("unknown column %s", quoteName(parts))
 		}
 		// The name may be one the target list assigned rather than one a
 		// relation offers.
@@ -195,6 +205,15 @@ func (a *analyzer) typeColumnRef(c *ast.ColumnRef) (exprType, error) {
 		return exprType{}, fmt.Errorf("unknown column %q", column)
 	}
 	return columnType(rel, col), nil
+}
+
+// quoteName writes a dotted name for an error message.
+func quoteName(parts []string) string {
+	quoted := make([]string, 0, len(parts))
+	for _, part := range parts {
+		quoted = append(quoted, strconv.Quote(part))
+	}
+	return strings.Join(quoted, ".")
 }
 
 func flattenFields(fields *ast.List) []string {

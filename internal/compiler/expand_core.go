@@ -41,7 +41,14 @@ func (c *Compiler) expandCore(raw *ast.RawStmt, stars []core.StarExpansion) ([]s
 
 		// Everything before the star qualifies it: "foo.*" is scoped to foo,
 		// while a bare "*" covers every relation in the FROM clause.
-		scope := strings.Join(star.Fields[:len(star.Fields)-1], ".")
+		// The qualifier may have a schema of its own, and each part is written
+		// as a separate identifier.
+		qualifier := star.Fields[:len(star.Fields)-1]
+		parts := make([]string, 0, len(qualifier))
+		for _, part := range qualifier {
+			parts = append(parts, idents.write(part))
+		}
+		scope := strings.Join(parts, ".")
 
 		// An unqualified star that covers more than one relation may name the
 		// same column twice, so those are written with their relation.
@@ -60,7 +67,7 @@ func (c *Compiler) expandCore(raw *ast.RawStmt, stars []core.StarExpansion) ([]s
 			}
 			cname = idents.write(cname)
 			if scope != "" {
-				cname = idents.write(scope) + "." + cname
+				cname = scope + "." + cname
 			}
 			if counts[cname] > 1 {
 				cname = idents.write(col.Relation) + "." + cname

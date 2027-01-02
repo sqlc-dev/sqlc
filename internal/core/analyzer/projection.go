@@ -133,20 +133,22 @@ func isStar(fields []string) bool {
 }
 
 func (a *analyzer) emitStar(rt *ast.ResTarget, fields []string) error {
-	relName := ""
 	rels := a.scope.rels
-	if len(fields) > 1 {
-		relName = fields[0]
-		rels = a.relationsNamed(relName)
+	if name := fields[:len(fields)-1]; len(name) > 0 {
+		schema, relName := "", name[len(name)-1]
+		if len(name) > 1 {
+			schema = name[len(name)-2]
+		}
+		rels = a.relationsNamed(schema, relName)
 		// The star of a column expands a composite value rather than a
 		// relation, as DuckDB's struct_column.* does.
 		if len(rels) == 0 {
-			_, _, ok, err := a.resolveColumn("", relName)
+			_, _, ok, err := a.resolveColumn("", schema, relName)
 			if err != nil {
 				return err
 			}
 			if !ok {
-				return fmt.Errorf("unknown relation %q", relName)
+				return fmt.Errorf("unknown relation %s", quoteName(name))
 			}
 		}
 	}
