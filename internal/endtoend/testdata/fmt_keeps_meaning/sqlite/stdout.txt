@@ -1,0 +1,30 @@
+--- a/query.sql
++++ b/query.sql
+@@ -2,7 +2,7 @@
+ -- losing something.
+ 
+ -- name: First :many
+-select a from t where (a = 1) and (b = 2);
++SELECT a FROM t WHERE a = 1 AND b = 2;
+ 
+ -- name: OrIgnore :exec
+ insert or ignore into t (a, b) values (?, ?);
+@@ -32,10 +32,10 @@
+ with x(n) as (select a from t) select n from x;
+ 
+ -- name: DeleteOrder :exec
+-delete from t where a > ? order by b limit 1;
++DELETE FROM t WHERE a > ? ORDER BY b LIMIT 1;
+ 
+ -- name: UpdateOrder :exec
+-update t set b = ? order by a limit 1;
++UPDATE t SET b = ? ORDER BY a LIMIT 1;
+ 
+ -- LIMIT ? OFFSET ? would swap the two arguments.
+ -- name: OffsetComma :many
+@@ -54,4 +54,4 @@
+ explain query plan select a from t;
+ 
+ -- name: Last :many
+-select   a from t;
++SELECT a FROM t;
