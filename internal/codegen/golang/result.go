@@ -168,20 +168,28 @@ func columnName(c *plugin.Column, pos int) string {
 	return fmt.Sprintf("column_%d", pos+1)
 }
 
-// varName is the Go variable a single column is scanned into. A name that is
-// already an identifier is kept as is. An engine can name an expression by its
-// text, as ClickHouse does with sum(value), so each run of characters an
-// identifier can't hold becomes one underscore: sum_value.
-func varName(name string, pos int) string {
+// cleanName replaces each run of characters a Go identifier can't hold with
+// one underscore. A name without such characters is kept as is.
+func cleanName(name string) string {
 	invalid := func(r rune) bool {
 		return r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	}
-	if strings.ContainsFunc(name, invalid) {
-		name = strings.Trim(strings.Join(strings.FieldsFunc(name, invalid), "_"), "_")
+	if !strings.ContainsFunc(name, invalid) {
+		return name
 	}
+	return strings.Trim(strings.Join(strings.FieldsFunc(name, invalid), "_"), "_")
+}
+
+// varName is the Go variable for a name in the database. A name that is
+// already an identifier is kept as is. Others come from a quoted name, or from
+// an engine that names an expression by its text, as ClickHouse does with
+// sum(value), which becomes sum_value. The fallback is used when the name has
+// nothing an identifier can hold.
+func varName(name, fallback string) string {
+	name = cleanName(name)
 	// The blank identifier can't be read back.
 	if name == "" || name == "_" {
-		return fmt.Sprintf("column_%d", pos+1)
+		return fallback
 	}
 	if r, _ := utf8.DecodeRuneInString(name); unicode.IsDigit(r) {
 		return "_" + name
@@ -189,11 +197,11 @@ func varName(name string, pos int) string {
 	return name
 }
 
+// paramName is the Go argument for a query's only parameter. The name is
+// cleaned before argName splits it into words, and checked again after, since
+// argName drops the underscores that can make a name valid, as in _1.
 func paramName(p *plugin.Parameter) string {
-	if p.Column.Name != "" {
-		return argName(p.Column.Name)
-	}
-	return fmt.Sprintf("dollar_%d", p.Number)
+	return varName(argName(cleanName(p.Column.Name)), fmt.Sprintf("dollar_%d", p.Number))
 }
 
 func argName(name string) string {
@@ -254,17 +262,23 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			SQL:          query.Text,
 			Comments:     comments,
 			Table:        query.InsertIntoTable,
+			argScope:     argScope(query, options, constantName),
 		}
 		sqlpkg := opts.ParseDriver(options.SqlPackage)
 
 		qpl := int(*options.QueryParameterLimit)
 
 		namedArgs := placeholdersAreNamed(query.Params)
+		if namedArgs {
+			if err := checkNamedArgs(query); err != nil {
+				return nil, err
+			}
+		}
 
 		if len(query.Params) == 1 && qpl != 0 {
 			p := query.Params[0]
 			gq.Arg = QueryValue{
-				Name:           escape(paramName(p)),
+				Name:           freeArgName(escape(paramName(p)), gq.argScope),
 				DBName:         p.Column.GetName(),
 				ParamName:      p.Name,
 				Typ:            qualifyType(gotype.ForParam(req, options, p.Column), models, qualifier),
@@ -300,31 +314,15 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			// otherwise we end up with a copyfrom using a struct without the struct definition
 			if len(query.Params) <= qpl && query.Cmd != ":copyfrom" {
 				gq.Arg.Emit = false
+				nameArgs(s.Fields, gq.argScope)
 			}
 		}
 
-		if len(query.Columns) == 1 && query.Columns[0].EmbedTable == nil {
+		if returnsSingleColumn(query) {
 			c := query.Columns[0]
 			name := columnName(c, 0)
 			name = strings.Replace(name, "$", "_", -1)
-			retName := escape(varName(name, 0))
-			// For :one queries the scan destination lives in the same scope as
-			// the query parameters, so reusing a parameter's name would cause
-			// Scan to overwrite the input and leak it back to the caller on
-			// sql.ErrNoRows (see sqlc-dev/sqlc#4354). Rename the return
-			// variable when it would collide.
-			if query.Cmd == metadata.CmdOne {
-				argNames := map[string]struct{}{}
-				for _, p := range gq.Arg.Pairs() {
-					argNames[p.Name] = struct{}{}
-				}
-				for {
-					if _, conflict := argNames[retName]; !conflict {
-						break
-					}
-					retName += "_2"
-				}
-			}
+			retName := freeName(escape(varName(name, "column_1")), retScope(query, options, gq.Arg))
 			gq.Ret = QueryValue{
 				Name:           retName,
 				DBName:         name,
@@ -530,4 +528,16 @@ func placeholdersAreNamed(params []*plugin.Parameter) bool {
 		}
 	}
 	return true
+}
+
+// checkNamedArgs rejects parameters that can't be bound by name. database/sql
+// fails every call that passes a sql.Named whose name doesn't begin with a
+// letter, before the driver sees it.
+func checkNamedArgs(query *plugin.Query) error {
+	for _, p := range query.Params {
+		if r, _ := utf8.DecodeRuneInString(p.Name); !unicode.IsLetter(r) {
+			return fmt.Errorf("query %s: parameter name %q does not begin with a letter, which database/sql requires", query.Name, p.Name)
+		}
+	}
+	return nil
 }

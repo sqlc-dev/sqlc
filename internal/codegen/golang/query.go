@@ -1,7 +1,6 @@
 package golang
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/sqlc-dev/sqlc/internal/codegen/golang/goast"
@@ -56,14 +55,6 @@ type Argument struct {
 	Type goast.Expr
 }
 
-func (v QueryValue) Pair() string {
-	var out []string
-	for _, arg := range v.Pairs() {
-		out = append(out, arg.Name+" "+goast.String(arg.Type))
-	}
-	return strings.Join(out, ",")
-}
-
 // Return the argument name and type for query methods. Should only be used in
 // the context of method arguments.
 func (v QueryValue) Pairs() []Argument {
@@ -74,7 +65,7 @@ func (v QueryValue) Pairs() []Argument {
 		var out []Argument
 		for _, f := range v.Struct.Fields {
 			out = append(out, Argument{
-				Name: escape(toLowerCase(f.Name)),
+				Name: f.ArgName,
 				Type: f.Type,
 			})
 		}
@@ -82,7 +73,7 @@ func (v QueryValue) Pairs() []Argument {
 	}
 	return []Argument{
 		{
-			Name: escape(v.Name),
+			Name: v.Name,
 			Type: v.DefineType(),
 		},
 	}
@@ -134,7 +125,7 @@ func (v *QueryValue) DefineType() goast.Expr {
 
 // ReturnName is the expression that returns the scanned value.
 func (v *QueryValue) ReturnName() goast.Expr {
-	name := goast.NewIdent(escape(v.Name))
+	name := goast.NewIdent(v.Name)
 	if v.IsPointer() {
 		return goast.Addr(name)
 	}
@@ -176,7 +167,7 @@ func (v QueryValue) Params() []goast.Expr {
 		return nil
 	}
 	if v.Struct == nil {
-		arg := goast.NewIdent(escape(v.Name))
+		arg := goast.NewIdent(v.Name)
 		if !v.Column.IsSqlcSlice && v.usesPqArray(v.Typ) {
 			return []goast.Expr{goast.Call("pq.Array", arg)}
 		}
@@ -185,9 +176,6 @@ func (v QueryValue) Params() []goast.Expr {
 	var out []goast.Expr
 	for _, f := range v.Struct.Fields {
 		arg := v.VariableForField(f)
-		if param, ok := arg.(*goast.Ident); ok {
-			arg = goast.NewIdent(escape(param.Name))
-		}
 		if !f.HasSqlcSlice() && v.usesPqArray(f.Type) {
 			out = append(out, goast.Call("pq.Array", arg))
 		} else {
@@ -294,7 +282,7 @@ func (v QueryValue) VariableForField(f Field) goast.Expr {
 		return goast.NewIdent(v.Name)
 	}
 	if !v.EmitStruct() {
-		return goast.NewIdent(toLowerCase(f.Name))
+		return goast.NewIdent(f.ArgName)
 	}
 	return goast.Select(goast.NewIdent(v.Name), f.Name)
 }
@@ -310,6 +298,8 @@ type Query struct {
 	SourceName   string
 	Ret          QueryValue
 	Arg          QueryValue
+	// argScope is the names the method's arguments can't have.
+	argScope nameSet
 	// Used for :copyfrom
 	Table *plugin.Identifier
 }
@@ -336,10 +326,15 @@ func (q Query) TableIdentifierForMySQL() string {
 	escapedNames := make([]string, 0, 3)
 	for _, p := range []string{q.Table.Catalog, q.Table.Schema, q.Table.Name} {
 		if p != "" {
-			escapedNames = append(escapedNames, fmt.Sprintf("`%s`", p))
+			escapedNames = append(escapedNames, quoteMySQLIdent(p))
 		}
 	}
 	return strings.Join(escapedNames, ".")
+}
+
+// quoteMySQLIdent quotes the name of a table or column for a MySQL statement.
+func quoteMySQLIdent(name string) string {
+	return "`" + strings.ReplaceAll(name, "`", "``") + "`"
 }
 
 // isSlice reports whether t is a slice other than []byte, which stands for a
