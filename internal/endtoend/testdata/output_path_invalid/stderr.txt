@@ -1,0 +1,4 @@
+# package one
+error generating code: invalid file output path: /tmp/one.go
+# package two
+error generating code: invalid file output path: /tmp/two.go

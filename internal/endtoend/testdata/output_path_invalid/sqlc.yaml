@@ -1,0 +1,20 @@
+version: "2"
+sql:
+  # Both packages have an invalid path, so whichever finishes second needs
+  # the lock that the first one held when it failed.
+  - engine: sqlite
+    schema: schema.sql
+    queries: query.sql
+    gen:
+      go:
+        package: one
+        out: gen/one
+        output_db_file_name: "../../../../../../../../../../../../../../../../tmp/one.go"
+  - engine: sqlite
+    schema: schema.sql
+    queries: query.sql
+    gen:
+      go:
+        package: two
+        out: gen/two
+        output_db_file_name: "../../../../../../../../../../../../../../../../tmp/two.go"

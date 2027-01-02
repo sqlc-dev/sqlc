@@ -203,6 +203,7 @@ func (g *generator) ProcessResult(ctx context.Context, combo config.CombinedSett
 		files[file.Name] = string(file.Contents)
 	}
 	g.m.Lock()
+	defer g.m.Unlock()
 
 	// out is specified by the user, not a plugin
 	absout := filepath.Join(g.dir, out)
@@ -248,7 +249,6 @@ func (g *generator) ProcessResult(ctx context.Context, combo config.CombinedSett
 		}
 		g.output[filename] = source
 	}
-	g.m.Unlock()
 	return nil
 }
 
