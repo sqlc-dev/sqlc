@@ -1,3 +1,3 @@
 {
-  "contexts": ["managed-db", "core"]
+  "contexts": ["core", "managed-db"]
 }
