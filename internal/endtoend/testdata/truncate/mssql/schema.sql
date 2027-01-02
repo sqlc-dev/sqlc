@@ -1,0 +1,1 @@
+CREATE TABLE dbo.bar (id BIGINT NOT NULL);
