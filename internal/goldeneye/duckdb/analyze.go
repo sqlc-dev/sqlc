@@ -64,6 +64,10 @@ func bind(query string) (string, []placeholder) {
 	i := 0
 	for i < len(query) {
 		c := query[i]
+		if end := dollarQuotedEnd(query, i); end > i {
+			i = end
+			continue
+		}
 		switch {
 		case c == '\'' || c == '"':
 			i = quotedEnd(query, i)
@@ -774,6 +778,11 @@ func (a *analyzer) substitute(sql string, phs []placeholder, bindings map[int]*b
 	i := 0
 	for i < len(sql) {
 		c := sql[i]
+		if end := dollarQuotedEnd(sql, i); end > i {
+			out.WriteString(sql[i:end])
+			i = end
+			continue
+		}
 		switch {
 		case c == '\'' || c == '"':
 			end := quotedEnd(sql, i)

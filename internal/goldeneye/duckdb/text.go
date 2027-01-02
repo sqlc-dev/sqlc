@@ -28,6 +28,11 @@ func tokenize(src string) []token {
 	i := 0
 	for i < len(src) {
 		c := src[i]
+		if end := dollarQuotedEnd(src, i); end > i {
+			out = append(out, token{'s', src[i:end]})
+			i = end
+			continue
+		}
 		switch {
 		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
 			i++
@@ -91,6 +96,29 @@ func tokenize(src string) []token {
 		}
 	}
 	return out
+}
+
+// dollarQuotedEnd returns the end of a $$...$$ or $tag$...$tag$
+// string, or i if there is no matching pair of delimiters.
+func dollarQuotedEnd(s string, i int) int {
+	if s[i] != '$' {
+		return i
+	}
+	j := i + 1
+	if j < len(s) && isWordStart(s[j]) {
+		for j < len(s) && isWordByte(s[j]) {
+			j++
+		}
+	}
+	if j == len(s) || s[j] != '$' {
+		return i
+	}
+	delim := s[i : j+1]
+	end := strings.Index(s[j+1:], delim)
+	if end < 0 {
+		return i
+	}
+	return j + 1 + end + len(delim)
 }
 
 // quotedEnd returns the index just past the quoted token starting at i,

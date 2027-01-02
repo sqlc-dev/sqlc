@@ -64,3 +64,20 @@ func TestAnalyzeCases(t *testing.T) {
 		})
 	}
 }
+
+func TestDollarQuotedParameters(t *testing.T) {
+	for _, literal := range []string{"$$?, $1, sqlc.arg(x)$$", "$tag$?, $1, sqlc.arg(x)$tag$"} {
+		sql, params := bind("SELECT " + literal + ", ?")
+		if sql != "SELECT "+literal+", $1" || len(params) != 1 {
+			t.Fatalf("bind returned %q with parameters %v", sql, params)
+		}
+		tokens := tokenize(sql)
+		if len(tokens) != 4 || tokens[1] != (token{'s', literal}) {
+			t.Fatalf("unexpected tokens: %v", tokens)
+		}
+		got := new(analyzer).substitute(sql, params, nil, false)
+		if got != "SELECT "+literal+", NULL" {
+			t.Fatalf("substitute returned %q", got)
+		}
+	}
+}
